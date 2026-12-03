@@ -1,10 +1,10 @@
 // Tiempo de ejecución según n (sección Rendimiento, bajo la comparación por instancia).
 //
 // Una línea por método con el tiempo promedio de las instancias de cada n: Gurobi (la variante
-// elegida en la tabla), la heurística de 2 fases y las cuatro metaheurísticas (en ellas, el promedio
+// elegida en la tabla), la heurística de 2 fases y las seis metaheurísticas (en ellas, el promedio
 // de los tiempos promedio de sus réplicas). El eje y es logarítmico porque los tiempos van de 10⁻⁴ s
-// a la hora de límite de Gurobi. El color es la familia (Gurobi en tinta; 2 fases, ILS e ITS con la
-// paleta de rendimiento.css) y el trazo la evaluación: continuo exacta, discontinuo heurística.
+// a la hora de límite de Gurobi. El color es la familia (Gurobi en tinta; 2 fases, ILS, ITS y ALNS
+// con la paleta de rendimiento.css) y el trazo la evaluación: continuo exacta, discontinuo heurística.
 // Rótulos al final de cada línea (en pantallas anchas), leyenda arriba, tooltip por n, una franja
 // en el n de la tabla y, debajo, los mismos datos en una tabla.
 import { segundos } from './comparacion.js';
@@ -13,7 +13,7 @@ import { el, fmt, mostrarTooltip, moverTooltip, movimientoReducido, ocultarToolt
 const LIMITE_GUROBI = 3600;
 let contador = 0;
 
-/** Familia de un método: da el color de su línea (clase rend-esc__serie--<familia>). */
+/** Familia de un método: da el color de su línea (clase rend-esc__serie--<familia>: gurobi, 2f, ils, its o aln). */
 const familia = (clave) => (clave === 'gurobi' ? 'gurobi' : clave === 'dos_fases' ? '2f' : clave.slice(0, 3));
 
 /** Muestra de leyenda: un tramo de línea con su marcador. */
@@ -93,7 +93,7 @@ export function graficoTiempos({ instancias, heuristicas, gurobiDe }) {
     const cantidades = [...new Set(st.grupos.map((g) => g.filas.length))];
     const porN = cantidades.length === 1 ? ` (${cantidades[0]} por n${h === 'todos' ? '' : `, con h = ${fmt(h)}`})` : h === 'todos' ? '' : ` con h = ${fmt(h)}`;
     bajada.innerHTML = `Tiempo promedio de las instancias de cada n${porN}; en las heurísticas, el promedio de sus réplicas. `
-      + `Gurobi va con la variante elegida en la tabla (${textoVariante.toLowerCase()}) y se detiene a los 3 600 s. `
+      + `Gurobi va con la variante elegida en la tabla (${textoVariante.toLowerCase()}) y se detiene a los 3 600 s; ALNS usa siempre la hora completa, porque es su criterio de parada. `
       + 'La escala vertical es logarítmica: cada línea de la grilla multiplica el tiempo por 10. '
       + 'Trazo continuo, evaluación exacta; discontinuo, heurística. La franja marca el n de la tabla.';
     leyenda.replaceChildren(...series.map((s) => el('li', {}, muestra(s),
@@ -188,12 +188,16 @@ export function graficoTiempos({ instancias, heuristicas, gurobiDe }) {
         s.puntos.map((p) => svg('circle', { class: 'rend-esc__punto', cx: x(p.n), cy: y(p.valor), r: 4, 'data-n': p.n })))));
     raiz.append(capa);
 
-    // Rótulos al final de cada línea, separados al menos 15 px, con una guía si se movieron
+    // Rótulos al final de cada línea que llega al último n, y el de Gurobi (que termina en n = 60),
+    // separados al menos 15 px, con una guía si se movieron. Las que terminan antes porque su lote
+    // sigue corriendo (ALNS) se leen en la leyenda y el tooltip, para no tapar las demás líneas.
     if (!angosto) {
-      const rotulos = st.datos.filter((s) => s.puntos.length).map((s) => {
-        const p = s.puntos.at(-1);
-        return { s, p, x: x(p.n), y0: y(p.valor), y: y(p.valor) };
-      }).sort((a, b) => a.y0 - b.y0);
+      const ultimoN = ns.at(-1);
+      const rotulos = st.datos.filter((s) => s.puntos.length && (s.clave === 'gurobi' || s.puntos.at(-1).n === ultimoN))
+        .map((s) => {
+          const p = s.puntos.at(-1);
+          return { s, p, x: x(p.n), y0: y(p.valor), y: y(p.valor) };
+        }).sort((a, b) => a.y0 - b.y0);
       const sep = 15;
       for (let i = 1; i < rotulos.length; i++) rotulos[i].y = Math.max(rotulos[i].y, rotulos[i - 1].y + sep);
       for (let i = rotulos.length - 1; i >= 0; i--) {
@@ -207,7 +211,7 @@ export function graficoTiempos({ instancias, heuristicas, gurobiDe }) {
         r.s.nombre, svg('tspan', { class: 'rend-esc__rotulo-valor', dx: 6 }, `${segundos(r.p.valor)} s`))))));
     }
 
-    // Interacción: una zona por n con guía vertical y tooltip con los seis tiempos
+    // Interacción: una zona por n con guía vertical y tooltip con los tiempos de cada método
     const guia = svg('line', { class: 'rend-esc__cursor', x1: 0, x2: 0, y1: m.sup - 8, y2: abajo, visibility: 'hidden' });
     raiz.append(guia);
     const bordes = ns.map((n, i) => [i ? (x(ns[i - 1]) + x(n)) / 2 : m.izq, i < ns.length - 1 ? (x(n) + x(ns[i + 1])) / 2 : W - m.der]);

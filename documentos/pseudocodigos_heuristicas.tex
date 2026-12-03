@@ -34,49 +34,51 @@
 % Nombres de las rutinas
 \newcommand{\EvalE}{\mbox{\textsc{EvalExacta}}}
 \newcommand{\EvalH}{\mbox{\textsc{EvalHeur}}}
+\newcommand{\EvalO}{\mbox{\textsc{Eval}}}
 \newcommand{\Niter}{N_{\mathit{iter}}}
 \newcommand{\Nrand}{N_{\mathit{rand}}}
 \newcommand{\TSPPDH}{TSPPD-H}
 \newcommand{\TRPPDH}{TRPPD-H$_3$}
 
-% Tablas de diferencias: Elemento | Artículo | Proyecto.
+% Tablas de diferencias: Elemento | Artículo | Proyecto. El argumento opcional es el
+% encabezado de la columna del artículo (por omisión, Erdoğan et al.).
 % tabularx busca el \end del entorno actual, por eso se usan \minipage y \captionof
 % (no \begin{table}) dentro de estos entornos.
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
-\newenvironment{diferencias}[2]{%
+\newenvironment{diferencias}[3][Erdoğan et al.\ (2012) · \TSPPDH]{%
   \par\medskip\noindent\minipage{\linewidth}\centering\small
-  \captionof{table}{#1}\label{#2}
+  \captionof{table}{#2}\label{#3}
   \renewcommand{\arraystretch}{1.3}
   \tabularx{\linewidth}{L{2.9cm} Y Y}
   \toprule
-  \rowcolor{papel}\textbf{Elemento} & \textbf{Erdoğan et al.\ (2012) · \TSPPDH} & \textbf{Este proyecto · \TRPPDH} \\
+  \rowcolor{papel}\textbf{Elemento} & \textbf{#1} & \textbf{Este proyecto · \TRPPDH} \\
   \midrule}
  {\bottomrule\endtabularx\endminipage\par\medskip}
 
-% Cambios línea a línea de un algoritmo
-\newenvironment{cambios}[1]{%
+% Cambios línea a línea de un algoritmo (argumento opcional: encabezado del artículo)
+\newenvironment{cambios}[2][En el artículo (\TSPPDH)]{%
   \par\medskip\noindent\minipage{\linewidth}\centering\small
-  \captionof{table}{#1}
+  \captionof{table}{#2}
   \renewcommand{\arraystretch}{1.3}
   \tabularx{\linewidth}{L{1.2cm} Y Y}
   \toprule
-  \rowcolor{papel}\textbf{Línea} & \textbf{En el artículo (\TSPPDH)} & \textbf{En el proyecto (\TRPPDH)} \\
+  \rowcolor{papel}\textbf{Línea} & \textbf{#1} & \textbf{En el proyecto (\TRPPDH)} \\
   \midrule}
  {\bottomrule\endtabularx\endminipage\par\medskip}
 
-\title{Heurísticas de Erdoğan et al.\ (2012):\\ del \TSPPDH\ al \TRPPDH\\[4pt]
-\large Pseudocódigos y diferencias entre el artículo y este proyecto}
+\title{Heurísticas de Erdoğan et al.\ (2012) y ALNS de Hornstra et al.\ (2020):\\ del \TSPPDH\ al \TRPPDH\\[4pt]
+\large Pseudocódigos y diferencias entre los artículos y este proyecto}
 \author{Taller de investigación}
-\date{Noviembre de 2026}
+\date{Diciembre de 2026}
 
 \begin{document}
 \maketitle
 
-\noindent Erdoğan, Battarra, Laporte y Vigo (2012) proponen una heurística de 2 fases y tres metaheurísticas (TS, ILS e ITS) para el \TSPPDH, cada una con una evaluación \emph{exacta} y otra \emph{heurística} de los vecinos. Este proyecto adapta cinco de esos métodos al \TRPPDH: la heurística de 2 fases, ILS exacto, ILS heurístico, ITS exacto e ITS heurístico. Para cada uno, este documento explica qué hace el artículo, qué cambió en el proyecto y por qué, y da el pseudocódigo de la versión adaptada.
+\noindent Erdoğan, Battarra, Laporte y Vigo (2012) proponen una heurística de 2 fases y tres metaheurísticas (TS, ILS e ITS) para el \TSPPDH, cada una con una evaluación \emph{exacta} y otra \emph{heurística} de los vecinos. Este proyecto adapta cinco de esos métodos al \TRPPDH: la heurística de 2 fases, ILS exacto, ILS heurístico, ITS exacto e ITS heurístico. Además adapta el ALNS de Hornstra, Silva, Roodbergen y Coelho (2020), que también tiene una versión exacta y otra heurística (Sección~\ref{sec:alns}). Para cada método, este documento explica qué hace el artículo, qué cambió en el proyecto y por qué, y da el pseudocódigo de la versión adaptada.
 
 \medskip
-\noindent\textbf{Convención.} En los pseudocódigos, lo que está en \cambio{carmesí} es distinto del artículo. Debajo de cada algoritmo, un cuadro compara esas líneas con su versión original. Para no mezclar numeraciones, los algoritmos de este documento van numerados $1, 2, \dots$ y sus tablas se llaman \emph{cuadros}; ``Algoritmo~4.2'', ``Tabla~5'', ``Fig.~1'' y ``fórmula~(14)'' se refieren siempre al artículo.
+\noindent\textbf{Convención.} En los pseudocódigos, lo que está en \cambio{carmesí} es distinto del artículo. Debajo de cada algoritmo, un cuadro compara esas líneas con su versión original. Para no mezclar numeraciones, los algoritmos de este documento van numerados $1, 2, \dots$ y sus tablas se llaman \emph{cuadros}. ``Algoritmo~4.2'', ``Tabla~5'', ``Fig.~1'' y ``fórmula~(14)'' se refieren al artículo de Erdoğan et al.; cuando se refieren al de Hornstra et al., lo dicen (por ejemplo, ``Algoritmo~1 de Hornstra et al.'').
 
 \tableofcontents
 
@@ -121,7 +123,7 @@ Sentido de la ruta & con $c$ simétrica, la ruta y su inversa tienen el mismo co
 \section{Resumen de las diferencias}
 % =====================================================================
 
-El Cuadro~\ref{tab:resumen} reúne las diferencias de los cinco métodos; las secciones siguientes las desarrollan método por método.
+El Cuadro~\ref{tab:resumen} reúne las diferencias de los cinco métodos de Erdoğan et al.; las secciones siguientes las desarrollan método por método. El ALNS viene de otro artículo y sus diferencias están en los Cuadros~\ref{tab:alns} y \ref{tab:alns-op}.
 
 \begin{diferencias}{Diferencias entre el artículo y este proyecto, por componente.}{tab:resumen}
 \multicolumn{3}{l}{\textit{Evaluación de una ruta fija}} \\
@@ -169,7 +171,7 @@ Implementación & C, Intel Core 2 Quad 2,83~GHz & JavaScript (Node.js); traducci
 \section{Exacto y heurístico}\label{sec:exacto}
 % =====================================================================
 
-En el artículo y en el proyecto, ``exacto'' y ``heurístico'' \textbf{no} describen a la metaheurística: ILS exacto e ITS exacto siguen siendo heurísticas, porque no recorren todas las rutas. Las dos palabras se refieren al \emph{subproblema de manipulación}: dada una ruta fija, decidir la política de cada cliente. Cada vez que la búsqueda mira un vecino, debe resolver ese subproblema para conocer su costo, y puede hacerlo de dos formas.
+En los artículos y en el proyecto, ``exacto'' y ``heurístico'' \textbf{no} describen a la metaheurística: ILS exacto, ITS exacto y ALNS exacto siguen siendo heurísticas, porque no recorren todas las rutas (Hornstra et al.\ llaman a sus dos versiones ALNS \emph{with DP policy} y ALNS \emph{with heuristic policy}). Las dos palabras se refieren al \emph{subproblema de manipulación}: dada una ruta fija, decidir la política de cada cliente. Cada vez que la búsqueda mira un vecino, debe resolver ese subproblema para conocer su costo, y puede hacerlo de dos formas.
 
 \begin{table}[H]\centering\small
 \caption{Evaluación exacta y heurística de un vecino.}\label{tab:exacto}
@@ -190,19 +192,21 @@ Solución final & políticas del DP & políticas del DP: la ruta final siempre s
 \end{tabularx}
 \end{table}
 
-\noindent El precio de la versión heurística es elegir a veces un vecino que no es el mejor y detener antes la búsqueda local. En los dos trabajos, el ahorro de tiempo es de un orden de magnitud y la pérdida de calidad es pequeña (Sección~\ref{sec:resultados}):
+\noindent El precio de la versión heurística es elegir a veces un vecino que no es el mejor y detener antes la búsqueda local. En los artículos, el ahorro de tiempo es de un orden de magnitud y la pérdida de calidad es pequeña; en el proyecto pasa lo mismo con ILS e ITS (Sección~\ref{sec:resultados}):
 
 \begin{table}[H]\centering\small
-\caption{Exacto frente a heurístico. Desviación promedio respecto de la referencia (\emph{Best} en el artículo, BKS en el proyecto) y tiempo promedio por instancia.}\label{tab:exhe}
+\caption{Exacto frente a heurístico. Desviación promedio respecto de la referencia (\emph{Best} en Erdoğan et al.; en Hornstra et al., la mejor solución de Erdoğan et al.\ con evaluación exacta, así que un valor negativo la mejora; BKS en el proyecto) y tiempo promedio por instancia.}\label{tab:exhe}
 \renewcommand{\arraystretch}{1.25}
 \begin{tabular}{l l r r r r r}
 \toprule
 \rowcolor{papel} & Método & \multicolumn{2}{c}{Exacto} & \multicolumn{2}{c}{Heurístico} & Ex./Heur. \\
 \rowcolor{papel} & & Desv. & Tiempo & Desv. & Tiempo & tiempo \\
 \midrule
-Artículo & TS-2dir (Tabla~5) & 0,07\,\% & 1000,7~s & 2,58\,\% & 117,2~s & 8,5 \\
+Erdoğan et al. & TS-2dir (Tabla~5) & 0,07\,\% & 1000,7~s & 2,58\,\% & 117,2~s & 8,5 \\
          & ILS (Tabla~9)     & --- & 1002,5~s & --- & 113,7~s & 8,8 \\
          & ITS (Tabla~9)     & --- & 471,9~s & --- & 57,4~s & 8,2 \\
+\midrule
+Hornstra et al. & ALNS (Tabla~6) & $-0{,}82$\,\% & 8492~s & $-0{,}96$\,\% & 675~s & 12,6 \\
 \midrule
 Proyecto & ILS & 0,01\,\% & 43,9~s & 0,13\,\% & 6,7~s & 6,5 \\
          & ITS & 0,33\,\% & 3,7~s & 0,60\,\% & 0,67~s & 5,5 \\
@@ -210,7 +214,7 @@ Proyecto & ILS & 0,01\,\% & 43,9~s & 0,13\,\% & 6,7~s & 6,5 \\
 \end{tabular}
 \end{table}
 
-\noindent El artículo informa la desviación de las dos evaluaciones solo para TS-2dir; para ILS e ITS da los valores por instancia (Tablas~8--9) y los tiempos. En el proyecto la versión heurística pierde mucho menos que en el artículo (0,1 y 0,3 puntos frente a 2,5). Una explicación posible es el peso de la manipulación: las instancias del artículo se construyeron con $h\,|V_c| = 20$ para que viaje y manipulación pesen parecido, mientras que en las mejores rutas del proyecto la manipulación adicional es el 9,5\,\% ($h = 0{,}1$), 21,4\,\% ($h = 0{,}5$) y 24,9\,\% ($h = 1$) de $\sum_i D_i$. En 10\,800 rutas al azar, el error de \EvalH\ es en promedio 5,9\,\% de la manipulación (máximo 58\,\%; el artículo informa 8,66\,\% y 52,7\,\% para el umbral~2, Fig.~1), pero solo 0,8\,\% del total.
+\noindent Erdoğan et al.\ informan la desviación de las dos evaluaciones solo para TS-2dir; para ILS e ITS dan los valores por instancia (Tablas~8--9) y los tiempos. El ALNS del proyecto no está en el cuadro porque cada réplica dura una hora con las dos evaluaciones; se compara en la Sección~\ref{sec:alns-res}, donde la versión heurística no resulta más rápida. En el proyecto, la versión heurística de ILS e ITS pierde mucho menos que en Erdoğan et al.\ (0,1 y 0,3 puntos frente a 2,5). Una explicación posible es el peso de la manipulación: las instancias de Erdoğan et al.\ se construyeron con $h\,|V_c| = 20$ para que viaje y manipulación pesen parecido, mientras que en las mejores rutas del proyecto la manipulación adicional es el 9,5\,\% ($h = 0{,}1$), 21,4\,\% ($h = 0{,}5$) y 24,9\,\% ($h = 1$) de $\sum_i D_i$. En 10\,800 rutas al azar, el error de \EvalH\ es en promedio 5,9\,\% de la manipulación (máximo 58\,\%; el artículo informa 8,66\,\% y 52,7\,\% para el umbral~2, Fig.~1), pero solo 0,8\,\% del total.
 
 % ---------------------------------------------------------------------
 \subsection{Evaluación exacta}
@@ -661,10 +665,237 @@ El artículo comparó correr cada metaheurística desde la solución inicial de 
 \noindent Los movimientos al azar usan un generador con semilla, de modo que cada corrida se puede repetir.
 
 % =====================================================================
+\section{ALNS exacto y ALNS heurístico}\label{sec:alns}
+% =====================================================================
+
+Hornstra, Silva, Roodbergen y Coelho (2020) proponen un ALNS (\emph{adaptive large neighborhood search}) para el VRPSPD-H: varios vehículos que entregan y recogen en cada cliente, con la Política~3 de Battarra et al.\ (2010) y el objetivo viaje $+$ manipulación. El \TSPPDH\ es su caso con un solo vehículo (Teorema~2 de Hornstra et al.), y en su Sección~6.2.4 lo resuelven con una versión de una sola ruta sobre las instancias de Erdoğan et al.\ (2012), evaluando la manipulación con el DP (ALNS \emph{with DP policy}) o con el umbral (ALNS \emph{with heuristic policy}). El proyecto adapta esa versión de una ruta al \TRPPDH\ en \texttt{ALNS\_exacto.py} y \texttt{ALNS\_heuristico.py}; \texttt{lote\_alns\_trppdh3.py} corre las réplicas con una copia exacta del mismo núcleo.
+
+\medskip
+\noindent A diferencia de ILS e ITS, el ALNS no parte de la heurística de 2 fases, no usa los dos sentidos del ciclo TSP ni el vecindario relocate $\cup$ 2-opt: en cada iteración un operador de \emph{destrucción} quita $q$ clientes de la ruta y uno de \emph{reparación} los vuelve a insertar. Los operadores se eligen por ruleta según pesos que crecen cuando dan buenos resultados, la nueva ruta se acepta con un criterio de recocido simulado y, al encontrar una nueva mejor solución o al reiniciar los pesos, se aplica una búsqueda local.
+
+% ---------------------------------------------------------------------
+\subsection{Diferencias con el artículo}
+% ---------------------------------------------------------------------
+
+\begin{diferencias}[Hornstra et al.\ (2020) · \TSPPDH]{ALNS: problema, evaluación, aceptación y parada.}{tab:alns}
+Problema & VRPSPD-H con varios vehículos; para el \TSPPDH, una sola ruta (Sección~6.2.4) & una sola ruta, con la capacidad $Q$ de la instancia \\
+Objetivo & viaje $+$ manipulación & $\sum_i D_i$, con pesos $W_k$ (Cuadro~\ref{tab:objetivo}) \\
+Evaluar un cambio & el viaje, solo en los tramos que cambian; la manipulación, en toda la ruta & todo en toda la ruta, porque un cambio mueve el peso de los clientes que siguen: parte fija $O(m)$ $+$ manipulación $O(m^2)$ u $O(m)$ \\
+Ruta con clientes en la bolsa & una solución con menos clientes & un \TRPPDH\ con sus $m$ clientes: pesos $W_k = m - k + 1$ y carga inicial igual a sus entregas \\
+Solución inicial & clientes en orden al azar, cada uno en su mejor posición factible; si no cabe, abre otra ruta (Sección~4.1) & igual, en una ruta; si un cliente no cabe, la ruta vale $\infty$ y se construye otra (hasta 100 intentos) \\
+Aceptación & recocido simulado; $T$ se multiplica en cada iteración por una tasa fija & recocido simulado; $T$ baja de forma geométrica con el tiempo transcurrido \\
+Temperatura & $T_0$: una solución 5\,\% peor que la actual se acepta con probabilidad 0,5; en la última iteración, $T = 0{,}002\,T_0$ (Sección~6.1) & los mismos extremos: $T_0 = 0{,}05\,z^0 / \ln 2$ con la solución inicial, y $T = 0{,}002\,T_0$ al cumplirse el tiempo \\
+Pesos & iniciales 100; premios $(\sigma_1, \sigma_2, \sigma_3) = (11, 3, 4)$ al par de operadores usado; se reinician cada 100 iteraciones & igual \\
+Parada & 25\,000 iteraciones & 3600~s por réplica, el límite que tuvo Gurobi; admite un tope de iteraciones \\
+Evaluación & DP en todo (\emph{DP policy}), o umbral en las búsquedas y DP en cada cambio de la solución (\emph{heuristic policy}) & igual: ALNS exacto y ALNS heurístico (Cuadro~\ref{tab:alns-exhe}) \\
+Corridas & mejor y promedio por instancia; 80 instancias de Erdoğan et al.\ de 20 a 200 clientes, sin las de 80 y 100 (Tabla~6) & 10 réplicas con semillas $1,\dots,10$ en las 340 instancias del proyecto, $n = 5$ a 200 (con $n \ge 80$, $h = 20/n$) \\
+Implementación & C++, Intel Xeon Gold 6148 de 2,4~GHz & Python; NumPy para el DP de rutas con 25 o más clientes, con los mismos resultados \\
+\end{diferencias}
+
+\begin{diferencias}[Hornstra et al.\ (2020) · \TSPPDH]{ALNS: operadores.}{tab:alns-op}
+Destrucción & 8 operadores (Sección~4.2) & 6 (Cuadro~\ref{tab:destruir}): sin \emph{route removal}, que con una ruta equivale a la aleatoria, ni \emph{cross route removal}, que necesita dos rutas \\
+Peor distancia y peor manipulación & diferencia en el costo de viaje o en el de manipulación & viaje ponderado $V(\sigma) = \sum_k W_k\, c_{\sigma_{k-1}\sigma_k}$, y el resto de $\sum_i D_i$, que incluye las operaciones obligatorias porque dependen de la posición \\
+Clientes que se quitan & $q \in [0{,}1\,|V_c|,\ 0{,}35\,|V_c|]$ & $q$ entero al azar entre $q_{\min} = \max\{1, \mathrm{round}(0{,}1\,n)\}$ y $\max\{q_{\min}, \mathrm{round}(0{,}35\,n)\}$ \\
+Reparación & aleatoria, mejor inserción secuencial y mejor inserción perturbada (Sección~4.3) & las mismas tres (Algoritmo~\ref{alg:reparar}) \\
+Sin posición factible & el cliente abre otra ruta & el cliente va donde la carga máxima es menor; la ruta vale $\infty$ y no se acepta \\
+Búsqueda local & reinserción, intercambio, 2-opt intra, 2-opt inter y 3-opt inter, en ese orden; para el \TSPPDH\ se quitaron los que necesitan varias rutas (Sección~6.2.4) & reinserción, intercambio, 2-opt y Or-opt: el 3-opt inter (bloque de 2 o más clientes a otra ruta) queda como un bloque de 2 o 3 clientes a otra posición de la misma ruta \\
+Cuándo se aplica & al encontrar una nueva mejor solución y al reiniciar los pesos, sobre la solución actual & igual \\
+\end{diferencias}
+
+\noindent\textbf{Notación del ALNS.}
+\begin{itemize}[leftmargin=*]
+  \item Durante la destrucción y la reparación, la ruta $\sigma$ tiene $m \le n$ clientes. \EvalE\ y \EvalH\ se aplican igual a una ruta parcial, con $m$ en lugar de $n$: los pesos son $W_k = m - k + 1$ y el vehículo sale con las entregas de los clientes de $\sigma$. Agregar un cliente nunca baja la carga a bordo en ningún punto de la ruta, así que quitar uno nunca vuelve infactible una ruta.
+  \item \EvalO\ es la evaluación de los operadores: \EvalE\ en ALNS exacto y \EvalH\ en ALNS heurístico. Es la única diferencia entre las dos versiones (Cuadro~\ref{tab:alns-exhe}).
+  \item $\textsc{Insertar}(\sigma, v, p)$ es la ruta con el cliente $v$ en la posición $p \in \{1,\dots,m+1\}$, y $\sigma_{-k}$ es $\sigma$ sin el cliente de la posición $k$.
+  \item $U$ es un número al azar en $[0, 1)$, del generador mulberry32 con la semilla de la réplica. Con el parámetro de aleatoriedad $p = 3$ del artículo, los operadores que ordenan clientes quitan el de la posición $\max\{1, \lceil U^3\,|\sigma| \rceil\}$ del orden, que favorece a los primeros.
+  \item $\mathcal{D}$ y $\mathcal{R}$ son los operadores de destrucción y de reparación, y $w_d$, $w_r$ sus pesos.
+  \item Vecindarios de la búsqueda local, solo con las rutas que respetan $Q$: $\mathcal{N}_1$, reinserción (\textsc{Relocate}, $n(n-1)$ rutas); $\mathcal{N}_2$, intercambio de dos clientes ($n(n-1)/2$); $\mathcal{N}_3$, 2-opt (\textsc{DosOpt}, $n(n-1)/2$); y $\mathcal{N}_4$, Or-opt: un bloque de 2 o 3 clientes seguidos a otra posición, sin invertirlo ($(n-1)(n-2) + (n-2)(n-3)$). En total, unas $4n^2$ rutas.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Algoritmo principal}
+% ---------------------------------------------------------------------
+
+\begin{algorithm}[H]
+\caption{$\textsc{ALNS}(t_{\max})$ \quad (Algoritmo~1 de Hornstra et al.)}
+\label{alg:alns}
+\begin{algorithmic}[1]
+\Require instancia del \TRPPDH; $t_{\max}$: segundos por réplica (3600); semilla del generador al azar.
+\Ensure Mejor ruta encontrada $\pi^*$, sus políticas $s$ y su $\sum_i D_i$, $z^*$.
+\State $q_{\min} \gets \max\{1, \mathrm{round}(0{,}1\,n)\}$;\ \ $q_{\max} \gets \max\{q_{\min}, \mathrm{round}(0{,}35\,n)\}$
+\Repeat \Comment{\cambio{a lo más 100 intentos}}
+    \State $\pi \gets \textsc{Reparar}((), V_c, \text{mejor})$;\ \ $z \gets \EvalE(\pi)$ \label{l:A-ini} \Comment{solución inicial (Sección~4.1)}
+\Until{\cambio{$z < \infty$}}
+\State $\pi^* \gets \pi$;\ \ $z^* \gets z$;\ \ $T_0 \gets 0{,}05\, z / \ln 2$ \Comment{5\,\% peor: probabilidad 0,5}
+\State $w_d \gets 100\ \forall\, d \in \mathcal{D}$;\ \ $w_r \gets 100\ \forall\, r \in \mathcal{R}$;\ \ $it \gets 0$
+\While{\cambio{no se cumplen $t_{\max}$ segundos}} \label{l:A-stop}
+    \State $T \gets T_0 \cdot 0{,}002^{\,\cambio{t}}$ \label{l:A-T} \Comment{$t$: fracción del tiempo ya usada}
+    \State elegir $d \in \mathcal{D}$ y $r \in \mathcal{R}$ por ruleta, con probabilidad proporcional a $w_d$ y $w_r$
+    \State $q \gets$ entero al azar en $\{q_{\min},\dots,q_{\max}\}$
+    \State $(\sigma, B) \gets \textsc{Destruir}(\pi, q, d)$ \Comment{Algoritmo~\ref{alg:destruir}}
+    \State $\pi' \gets \textsc{Reparar}(\sigma, B, r)$;\ \ $z' \gets \EvalE(\pi')$ \label{l:A-z} \Comment{el costo, siempre con el DP}
+    \State $it \gets it + 1$;\ \ $\delta \gets 0$
+    \If{$z' < z^*$} \Comment{nueva mejor solución}
+        \State $(\pi', z') \gets \textsc{BusquedaLocal}(\pi', z')$ \Comment{Algoritmo~\ref{alg:bl}}
+        \State $\pi^* \gets \pi'$;\ \ $z^* \gets z'$;\ \ $\delta \gets 11$ \Comment{premio $\sigma_1$}
+    \EndIf
+    \If{$z' < z$} \Comment{recocido simulado}
+        \State $\pi \gets \pi'$;\ \ $z \gets z'$;\ \ $\delta \gets \max\{\delta, 3\}$ \Comment{$\sigma_2$: mejora la actual}
+    \ElsIf{\cambio{$z' < \infty$} \textbf{and} $U < e^{-(z' - z)/T}$} \label{l:A-acc}
+        \State $\pi \gets \pi'$;\ \ $z \gets z'$;\ \ $\delta \gets 4$ \Comment{$\sigma_3$: aceptada sin mejorar}
+    \EndIf
+    \State $w_d \gets w_d + \delta$;\ \ $w_r \gets w_r + \delta$
+    \If{$it \bmod 100 = 0$} \Comment{reiniciar los pesos}
+        \State $w_d \gets 100\ \forall\, d$;\ \ $w_r \gets 100\ \forall\, r$
+        \State $(\pi, z) \gets \textsc{BusquedaLocal}(\pi, z)$
+        \If{$z < z^*$}
+            \State $\pi^* \gets \pi$;\ \ $z^* \gets z$
+        \EndIf
+    \EndIf
+\EndWhile
+\State $(z^*, s) \gets \EvalE(\pi^*)$ \Comment{políticas óptimas de la ruta final}
+\State \Return $\pi^*, s, z^*$
+\end{algorithmic}
+\end{algorithm}
+
+\noindent La solución inicial es la reparación por mejor inserción aplicada a la ruta vacía, con todos los clientes en la bolsa. Si el tiempo se acaba a mitad de una iteración, esa iteración se descarta; si se acaba durante una búsqueda local, se queda la ruta a la que llegó. Como la temperatura y el número de iteraciones dependen de la velocidad del computador, con límite de tiempo la misma semilla no siempre da la misma ruta; con un tope de iteraciones y sin límite de tiempo, sí.
+
+% ---------------------------------------------------------------------
+\subsection{Destrucción y reparación}
+% ---------------------------------------------------------------------
+
+\begin{table}[H]\centering\small
+\caption{Operadores de destrucción del proyecto. Todos menos la aleatoria ordenan las posiciones $k$ de la ruta $\sigma$ y quitan una de las primeras (línea~\ref{l:D-ord} del Algoritmo~\ref{alg:destruir}).}\label{tab:destruir}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{L{3.4cm} Y L{2.4cm}}
+\toprule
+\rowcolor{papel}\textbf{Operador} & \textbf{Orden de las posiciones $k$} & \textbf{Evaluación} \\
+\midrule
+Aleatoria (\emph{random}) & sin orden: una posición al azar & --- \\
+Peor (\emph{worst}) & $\EvalO(\sigma) - \EvalO(\sigma_{-k})$, de mayor a menor (Algoritmo~2 de Hornstra et al.) & \EvalO, $m$ rutas por cliente quitado \\
+Peor distancia (\emph{worst distance}) & $V(\sigma) - V(\sigma_{-k})$, de mayor a menor & $V$, en $O(m)$ \\
+Peor manipulación (\emph{worst handling}) & $[\EvalO(\sigma) - V(\sigma)] - [\EvalO(\sigma_{-k}) - V(\sigma_{-k})]$, de mayor a menor & \EvalO\ y $V$ \\
+Relacionada (\emph{related}) & $c_{u\sigma_k}$ de menor a mayor, es decir, mayor $R(u, \sigma_k) = 1/c_{u\sigma_k}$, con $u$ un cliente al azar de la bolsa, sorteado en cada vuelta & --- \\
+Menor cantidad (\emph{minimum quantity}) & $\alpha_{\sigma_k} + \beta_{\sigma_k}$, de menor a mayor & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{algorithm}[H]
+\caption{$\textsc{Destruir}(\pi, q, d)$ \quad (Sección~4.2 y Algoritmo~2 de Hornstra et al.)}
+\label{alg:destruir}
+\begin{algorithmic}[1]
+\Require ruta $\pi$; $q$: número de clientes que se quitan; operador $d \in \mathcal{D}$ (Cuadro~\ref{tab:destruir}).
+\Ensure Ruta $\sigma$ sin los clientes quitados y bolsa $B$ con ellos.
+\State $\sigma \gets \pi$;\ \ $B \gets ()$
+\If{$d =$ relacionada}
+    \State quitar de $\sigma$ un cliente al azar y agregarlo a $B$
+\EndIf
+\While{$|B| < q$}
+    \If{$d =$ aleatoria}
+        \State $k \gets$ posición al azar de $\sigma$
+    \Else
+        \State ordenar las posiciones de $\sigma$ según el criterio de $d$ \label{l:D-ord} \Comment{empates: la posición menor}
+        \State $k \gets$ la posición número $\max\{1, \lceil U^3\,|\sigma| \rceil\}$ de ese orden \Comment{favorece a las primeras}
+    \EndIf
+    \State quitar $\sigma_k$ de $\sigma$ y agregarlo a $B$ \Comment{la carga solo baja: $\sigma$ respeta $Q$}
+\EndWhile
+\State \Return $\sigma, B$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{$\textsc{Reparar}(\sigma, B, r)$ \quad (Sección~4.3 de Hornstra et al.)}
+\label{alg:reparar}
+\begin{algorithmic}[1]
+\Require ruta $\sigma$; bolsa $B$ de clientes por insertar; operador $r \in \{\text{aleatoria}, \text{mejor}, \text{perturbada}\}$.
+\Ensure Ruta con los clientes de $\sigma$ y de $B$.
+\While{$B \neq ()$}
+    \State sacar de $B$ un cliente $v$ al azar
+    \State $P \gets \{p \in \{1,\dots,|\sigma|+1\} : \textsc{Insertar}(\sigma, v, p) \text{ respeta } Q\}$ \Comment{posiciones factibles}
+    \If{\cambio{$P = \emptyset$}} \label{l:R-inf}
+        \State \cambio{$p \gets$ la posición que deja la menor carga máxima} \Comment{la ruta vale $\infty$}
+    \ElsIf{$r =$ aleatoria}
+        \State $p \gets$ posición al azar de $P$
+    \Else
+        \State ordenar $P$ por $\EvalO(\textsc{Insertar}(\sigma, v, p))$, de menor a mayor \label{l:R-eval} \Comment{empates: la posición menor}
+        \If{$r =$ mejor}
+            \State $p \gets$ la primera posición de $P$
+        \Else
+            \State $p \gets$ una al azar entre las \cambio{$\min\{4, |P|\}$} primeras de $P$ \label{l:R-pert} \Comment{la $y$-ésima mejor}
+        \EndIf
+    \EndIf
+    \State $\sigma \gets \textsc{Insertar}(\sigma, v, p)$
+\EndWhile
+\State \Return $\sigma$
+\end{algorithmic}
+\end{algorithm}
+
+% ---------------------------------------------------------------------
+\subsection{Búsqueda local}
+% ---------------------------------------------------------------------
+
+\begin{algorithm}[H]
+\caption{$\textsc{BusquedaLocal}(\pi, z)$ \quad (Algoritmo~3 de Hornstra et al.)}
+\label{alg:bl}
+\begin{algorithmic}[1]
+\Require ruta $\pi$ y su $\sum_i D_i$ exacto, $z$.
+\Ensure Ruta mejorada y su $\sum_i D_i$ exacto.
+\State $k \gets 1$ \label{l:B-n} \Comment{$\mathcal{N}_1,\dots,\mathcal{N}_4$: reinserción, intercambio, 2-opt, \cambio{Or-opt}}
+\While{$k \le 4$}
+    \State $\pi' \gets \arg\min_{\sigma \in \mathcal{N}_k(\pi)} \EvalO(\sigma)$ \label{l:B-a} \Comment{mejor vecino del operador $k$}
+    \State $z' \gets \EvalE(\pi')$ \label{l:B-z} \Comment{en ALNS exacto, ya calculado}
+    \If{$z' < z$}
+        \State $\pi \gets \pi'$;\ \ $z \gets z'$;\ \ $k \gets 1$ \Comment{vuelve a la reinserción}
+    \Else
+        \State $k \gets k + 1$
+    \EndIf
+\EndWhile
+\State \Return $\pi, z$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{cambios}[En Hornstra et al.\ (\TSPPDH)]{Cambios de los Algoritmos~\ref{alg:alns}--\ref{alg:bl} respecto de Hornstra et al.}
+\ref{l:A-ini} (Alg.~\ref{alg:alns}) & la solución inicial siempre es factible: un cliente que no cabe abre otra ruta & una sola ruta: si no respeta $Q$, se construye otra, hasta 100 veces \\
+\ref{l:A-stop} (Alg.~\ref{alg:alns}) & 25\,000 iteraciones & $t_{\max} = 3600$~s, contando la solución inicial \\
+\ref{l:A-T} (Alg.~\ref{alg:alns}) & $T$ se multiplica en cada iteración por una tasa fija, que lleva a $0{,}002\,T_0$ en la última & la misma curva, pero en el tiempo: el número de iteraciones depende de $n$ y del computador (Cuadro~\ref{tab:alns-res}) \\
+\ref{l:A-acc} (Alg.~\ref{alg:alns}) & no hace falta: las soluciones son siempre factibles & una ruta que no respeta $Q$ vale $\infty$ y nunca se acepta \\
+\ref{l:R-inf} (Alg.~\ref{alg:reparar}) & el cliente abre otra ruta & va a la posición que deja la menor carga máxima \\
+\ref{l:R-pert} (Alg.~\ref{alg:reparar}) & la $y$-ésima mejor posición, con $y$ entero al azar entre 0 y $\min\{3, |P|\}$ & $y$ entre 0 y $\min\{3, |P| - 1\}$: con $|P| \le 3$ la posición $y = |P|$ no existe \\
+\ref{l:B-n} (Alg.~\ref{alg:bl}) & cinco operadores; el 3-opt inter mueve un bloque de 2 o más clientes a otra ruta & cuatro: el Or-opt mueve un bloque de 2 o 3 clientes dentro de la ruta \\
+\end{cambios}
+
+% ---------------------------------------------------------------------
+\subsection{Exacto y heurístico en el ALNS}
+% ---------------------------------------------------------------------
+
+Como en ILS e ITS, la evaluación heurística solo sirve para elegir: la ruta que resulta de cada iteración, la que deja cada paso de la búsqueda local y la solución final se evalúan con \EvalE, así que la aceptación, la mejor solución y el valor informado son siempre $\sum_i D_i$ con las políticas óptimas de la ruta.
+
+\begin{table}[H]\centering\small
+\caption{Lo único que distingue a ALNS exacto de ALNS heurístico.}\label{tab:alns-exhe}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{L{2.6cm} Y Y}
+\toprule
+\rowcolor{papel}\textbf{Línea} & \textbf{ALNS exacto} & \textbf{ALNS heurístico} \\
+\midrule
+\ref{l:D-ord} (Alg.~\ref{alg:destruir}), peor y peor manipulación & $\EvalO = \EvalE$: $m$ rutas de $O(m^2)$ por cliente quitado & $\EvalO = \EvalH$: las mismas rutas, en $O(m)$ \\
+\ref{l:R-eval} (Alg.~\ref{alg:reparar}) & cada posición de inserción con \EvalE & cada posición con \EvalH \\
+\ref{l:B-a}--\ref{l:B-z} (Alg.~\ref{alg:bl}) & los $\approx 4n^2$ vecinos con \EvalE; el mejor ya tiene su valor exacto & los vecinos con \EvalH; el elegido se reevalúa con \EvalE \\
+\ref{l:A-z} (Alg.~\ref{alg:alns}) & \EvalE & \EvalE \\
+Con $n = 50$, por réplica & 24,9 millones de evaluaciones exactas; 35\,500 iteraciones & 78\,400 evaluaciones exactas y 50,7 millones heurísticas; 73\,300 iteraciones \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
 \section{Resultados}\label{sec:resultados}
 % =====================================================================
 
-Los números del artículo y del proyecto no se comparan directamente: son problemas, instancias, computadores y referencias distintos. Lo comparable es el comportamiento relativo de los métodos.
+Los números de los artículos y del proyecto no se comparan directamente: son problemas, instancias, computadores y referencias distintos. Lo comparable es el comportamiento relativo de los métodos.
+
+% ---------------------------------------------------------------------
+\subsection{Heurísticas de Erdoğan et al.}
+% ---------------------------------------------------------------------
 
 \begin{table}[H]\centering\small
 \caption{Artículo: desviación promedio respecto de \emph{Best}, 200 iteraciones, evaluación exacta (Tablas~2, 3 y 5 del artículo; instancias de 20 a 200 clientes).}
@@ -681,7 +912,7 @@ ITS & 0,83\,\% & 0,66\,\% & 491,8~s & --- \\
 \end{table}
 
 \begin{table}[H]\centering\small
-\caption{Proyecto: desviación promedio respecto de la BKS y tiempo promedio por corrida (10 réplicas por instancia, 30 instancias por $n$; Battarra para $n \le 25$ y Erdoğan para $n \ge 30$). Tiempos de Node.js con 8 procesos en paralelo.}
+\caption{Proyecto: desviación promedio respecto de la BKS y tiempo promedio por corrida (10 réplicas por instancia, 30 instancias por $n$; Battarra para $n \le 25$ y Erdoğan para $n \ge 30$). Tiempos de Node.js con 8 procesos en paralelo.}\label{tab:proyecto}
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{r r r r r r @{\hspace{14pt}} r r r r}
@@ -704,17 +935,56 @@ Prom. & 9,38 & 0,13 & 0,01 & 0,60 & 0,33 & 6,72 & 43,9 & 0,673 & 3,70 \\
 \end{tabular}
 \end{table}
 
-\noindent La BKS de cada instancia es el mínimo entre la mejor solución de las cuatro variantes de Gurobi (límite de 3600~s) y la mejor de todas las réplicas de las cinco heurísticas. Las lecturas principales:
+\noindent La BKS de cada instancia es el mínimo entre la mejor solución de las cuatro variantes de Gurobi (límite de 3600~s) y la mejor de todas las réplicas de las cinco heurísticas. Ninguna réplica del ALNS mejora esa BKS (Sección~\ref{sec:alns-res}), así que no cambia al agregarlo. Las lecturas principales:
 \begin{itemize}[leftmargin=*]
-  \item En los dos trabajos la versión heurística es entre 5 y 9 veces más rápida que la exacta. En el proyecto pierde poca calidad: 0,12 puntos en ILS y 0,27 en ITS.
+  \item En el artículo de Erdoğan et al.\ y en el proyecto, la versión heurística es entre 5 y 9 veces más rápida que la exacta. En el proyecto pierde poca calidad: 0,12 puntos en ILS y 0,27 en ITS.
   \item El orden de los métodos cambia: en el artículo ILS es el más débil y la búsqueda tabú la más fuerte; en el proyecto ILS exacto es el más preciso e ITS heurístico el más rápido.
   \item La heurística de 2 fases empeora con $n$ en el \TRPPDH\ porque el ciclo TSP no considera la latencia; las metaheurísticas corrigen casi toda esa diferencia.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{ALNS}\label{sec:alns-res}
+% ---------------------------------------------------------------------
+
+En la Tabla~6 de Hornstra et al., sobre 80 instancias del \TSPPDH\ de 20 a 200 clientes, el ALNS heurístico encuentra o mejora 69 de las mejores soluciones de Erdoğan et al.\ (desviación promedio de su mejor corrida: $-0{,}96$\,\%, en 675~s) y el exacto 68 ($-0{,}82$\,\%, en 8492~s). La versión exacta da mejores soluciones promedio, pero tarda unas 13 veces más.
+
+\begin{table}[H]\centering\small
+\caption{Proyecto: ALNS frente a la BKS del Cuadro~\ref{tab:proyecto} (Gurobi y las cinco heurísticas de Erdoğan et al.), con las réplicas hechas al 3 de diciembre de 2026: 10 por instancia y 30 instancias por $n$ (al ALNS heurístico con $n = 10$ le faltan 6 réplicas de una instancia). Cada réplica dura 3600~s; el \emph{tiempo al mejor} es el momento en que la réplica encontró su mejor solución. BKS alcanzadas: instancias, de 30, en que la mejor réplica iguala la BKS. H: heurístico; E: exacto. Python.}\label{tab:alns-res}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{r r r @{\hspace{12pt}} r r @{\hspace{12pt}} r r @{\hspace{12pt}} r r}
+\toprule
+\rowcolor{papel} & \multicolumn{2}{c}{Desviación (\%)} & \multicolumn{2}{c}{BKS alcanzadas} & \multicolumn{2}{c}{Iteraciones (miles)} & \multicolumn{2}{c}{Tiempo al mejor (s)} \\
+\rowcolor{papel} $n$ & ALNS-H & ALNS-E & ALNS-H & ALNS-E & ALNS-H & ALNS-E & ALNS-H & ALNS-E \\
+\midrule
+5  & 0,00 & 0,00 & 30 & 30 & 32\,498 & 39\,375 & 0,001 & 0,001 \\
+10 & 0,00 & 0,00 & 30 & 30 & 7\,386  & 7\,309  & 0,03  & 0,04 \\
+15 & 0,00 & 0,00 & 30 & 30 & 3\,972  & 1\,401  & 0,24  & 0,33 \\
+20 & 0,01 & 0,00 & 30 & 30 & 2\,105  & 488     & 24,1  & 4,4 \\
+25 & 0,01 & 0,00 & 29 & 30 & 585     & 166     & 19,8  & 14,0 \\
+30 & 0,00 & 0,03 & 30 & 30 & 351     & 143     & 92,4  & 33,7 \\
+40 & 0,06 & 0,02 & 30 & 30 & 149     & 71,0    & 443,7 & 111,4 \\
+50 & 0,14 & 0,06 & 25 & 30 & 73,3    & 35,5    & 862,2 & 287,4 \\
+\midrule
+Prom.\ / total & 0,03 & 0,01 & 234 & 240 & --- & --- & 180,3 & 56,4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Las lecturas principales:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Calidad.} ALNS exacto alcanza la BKS en las 240 instancias con $n \le 50$ y ALNS heurístico en 234; ninguna réplica la mejora. En promedio por réplica quedan a 0,01\,\% y 0,03\,\% de la BKS: al nivel de ILS exacto (0,01\,\% en los mismos $n$) y por debajo de ILS heurístico (0,09\,\%), ITS exacto (0,22\,\%) e ITS heurístico (0,43\,\%).
+  \item \textbf{Exacto frente a heurístico.} Al revés que en Hornstra et al.\ y que en ILS e ITS, la versión heurística no gana tiempo. Con $n \ge 15$ hace de 2 a 4 veces más iteraciones en la hora, pero llega a su mejor solución más tarde (180~s frente a 56~s en promedio; 862~s frente a 287~s con $n = 50$) y con $n = 40$ y 50 queda más lejos de la BKS. Con $n \le 10$ las dos evaluaciones cuestan casi lo mismo. Una explicación posible: la reparación y la búsqueda local eligen con \EvalH\ y a veces se quedan con una inserción o un vecino que no es el mejor, y con una hora por réplica la evaluación exacta alcanza a pagar su costo.
+  \item \textbf{Solución inicial.} La inserción en orden al azar queda a 8,5\,\% de la BKS con $n = 5$ y a 21--25\,\% con $n \ge 30$, más lejos que la heurística de 2 fases (Cuadro~\ref{tab:proyecto}); la búsqueda corrige toda esa diferencia.
+  \item \textbf{Tiempos.} Los del ALNS son de Python y los de ILS e ITS, de Node.js; en las heurísticas de Erdoğan et al., la versión de Node.js resultó unas 40 veces más rápida que la de Python en el mismo computador. Por eso los tiempos de los Cuadros~\ref{tab:proyecto} y \ref{tab:alns-res} no se comparan entre sí.
+  \item \textbf{Pendiente.} Faltan las réplicas con $n \ge 60$: al 3 de diciembre hay 15 réplicas del ALNS heurístico con $n = 60$ (en 10 instancias) y 5 con $n = 80$, y ninguna del exacto.
 \end{itemize}
 
 \section*{Referencias}
 \begin{itemize}[leftmargin=*,label={}]
   \item Battarra, M., Erdoğan, G., Laporte, G. y Vigo, D. (2010). The traveling salesman problem with pickups, deliveries, and handling costs. \emph{Transportation Science}, 44(3), 383--399.
   \item Erdoğan, G., Battarra, M., Laporte, G. y Vigo, D. (2012). Metaheuristics for the traveling salesman problem with pickups, deliveries and handling costs. \emph{Computers \& Operations Research}, 39(5), 1074--1086.
+  \item Hornstra, R. P., Silva, A., Roodbergen, K. J. y Coelho, L. C. (2020). The vehicle routing problem with simultaneous pickup and delivery and handling costs. \emph{Computers \& Operations Research}, 115, 104858.
   \item Mosheiov, G. (1994). The travelling salesman problem with pick-up and delivery. \emph{European Journal of Operational Research}, 79(2), 299--310.
 \end{itemize}
 

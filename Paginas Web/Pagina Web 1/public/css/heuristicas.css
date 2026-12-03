@@ -8,6 +8,8 @@
   margin-top: clamp(18px, 2.6vw, 24px);
 }
 @media (max-width: 960px) { .heur-metodos { grid-template-columns: minmax(0, 1fr); } }
+/* ALNS: quinta tarjeta, a todo el ancho para no dejar un hueco en la grilla de dos columnas */
+.heur-metodo--ancha { grid-column: 1 / -1; }
 
 .heur-metodo { min-width: 0; display: grid; gap: 10px; align-content: start; font-size: 14.5px; line-height: 1.55; color: var(--tinta-2); }
 .heur-metodo p { text-wrap: pretty; }

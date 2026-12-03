@@ -34,6 +34,9 @@ TRPPD-H Visualizer/
 │   ├── its_heuristico_trppdh3.py   ITS con evaluación heurística
 │   ├── its_exacto_trppdh3.py       ITS con evaluación exacta
 │   ├── lote_heuristicas_trppdh3.py las 5 heurísticas con réplicas: lote_heuristicas_trppdh3.py all|N
+│   ├── ALNS_exacto.py        ALNS de Hornstra et al. (2020) con evaluación exacta (DP)
+│   ├── ALNS_heuristico.py    el mismo ALNS con la evaluación heurística
+│   ├── lote_alns_trppdh3.py  los 2 ALNS con réplicas, n = 5 a 200: lote_alns_trppdh3.py all|N
 │   └── ejecutables/          N10.bat … N60.bat y all.bat (Battarra y Erdogan)
 ├── Instancias/               460 instancias JSON: n ∈ {5, …, 60} con h ∈ {0,1; 0,5; 1} y n ∈ {80, …, 200} con h = 20/n
 ├── Outputs/                  soluciones en formato trppdh3-salida/1 (ver Outputs/README.md)
@@ -238,6 +241,58 @@ página:
    n = 80 a 200 a todas las hojas, con las columnas de Gurobi vacías (—) y el
    BKS calculado solo con las heurísticas.
 
+## ALNS de Hornstra et al. (2020)
+
+`notebooks/ALNS_exacto.py` y `notebooks/ALNS_heuristico.py` adaptan al
+TRPPD-H₃ el *Adaptive Large Neighborhood Search* de Hornstra, Silva,
+Roodbergen y Coelho (2020), escrito para el VRPSPD-H (varios vehículos,
+objetivo viaje + manipulación). Se mantiene el Algoritmo 1 del paper:
+destrucción y reparación elegidas por ruleta, pesos adaptativos, recocido
+simulado, búsqueda local al encontrar una nueva mejor solución y al reiniciar
+los pesos, con los parámetros de su Sección 6.1. La adaptación:
+
+- Una sola ruta y objetivo Σ Dᵢ; las rutas parciales se evalúan con sus
+  clientes (su Σ Dᵢ, su carga inicial y Q).
+- Exacto: los operadores evalúan con el DP de Erdoğan et al. (política
+  óptima); heurístico: con la regla del umbral, O(n). La solución de cada
+  iteración y la final se evalúan siempre con el DP exacto.
+- Sin los operadores que necesitan varias rutas (*route removal*, *cross route
+  removal*, *inter 2-opt*); el *inter 3-opt* queda como Or-opt dentro de la ruta.
+- Parada por tiempo (1 hora por réplica) en vez de 25 000 iteraciones; la
+  temperatura baja de forma geométrica con el tiempo, hasta 0,2 % de la inicial.
+
+El detalle está al inicio de `ALNS_exacto.py`. `notebooks/lote_alns_trppdh3.py`
+corre los dos sobre las 340 instancias del proyecto (n = 5 a 200), con 10
+réplicas (semillas 1 a 10), igual que el lote de las heurísticas:
+
+```bash
+cd notebooks
+python lote_alns_trppdh3.py all        # n = 5, 10, ..., 60, 80, ..., 200
+python lote_alns_trppdh3.py 80         # solo n = 80 (también 80,100 o 80-120)
+python lote_alns_trppdh3.py 200 --alg alns_exacto --replicas 3 --id 1
+```
+
+Escribe `heuristicas_alns.xlsx` y `alns/<algoritmo>/<instancia>.json` junto al
+script. Es autónomo y lleva una copia exacta del núcleo de `ALNS_exacto.py`
+(con un tope de iteraciones fijo, los dos archivos dan la misma ruta con la
+misma semilla).
+
+Para sumar sus réplicas a `Outputs/resumenes/gurobi_resultados.xlsx`, se copia
+`heuristicas_alns.xlsx` a `Outputs/resumenes/heuristicas/` (junto al de las
+heurísticas de Erdoğan) y se corre `python notebooks/excel_resultados_trppdh3.py`.
+Los 2 ALNS quedan como dos bloques más en Resultados y Resumen, entran en el
+BKS y en el verde, y la columna Réplicas de cada bloque dice cuántas hay, porque
+mientras el lote sigue corriendo los promedios usan solo las réplicas hechas.
+La hoja Definiciones lista las réplicas que faltan por N.
+
+Para la página, `python notebooks/salidas_alns_trppdh3.py` arma
+`Outputs/alns/<algoritmo>/<instancia>.json` con la mejor réplica de cada
+instancia del mismo Excel (familia `hornstra`; solo escribe si falta el archivo
+o la réplica lo mejora). También sirve copiar la carpeta `alns/` que deja el
+lote. La página muestra los 2 ALNS en el selector, en la tabla por instancia
+(con una marca *r/10* donde faltan réplicas), en el gráfico de tiempo contra n
+y en la sección 03.
+
 ## Visualizador web
 
 La **Página Web 1** es la versión publicada en
@@ -318,3 +373,6 @@ el problema:
 - Gendreau, M., Laporte, G. y Vigo, D. (1999). Heuristics for the traveling
   salesman problem with pickup and delivery. *Computers & Operations
   Research*, 26(7), 699–714.
+- Hornstra, R. P., Silva, A., Roodbergen, K. J. y Coelho, L. C. (2020). The
+  vehicle routing problem with simultaneous pickup and delivery and handling
+  costs. *Computers & Operations Research*, 115, 104858.

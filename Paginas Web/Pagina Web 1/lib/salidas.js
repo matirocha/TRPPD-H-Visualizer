@@ -48,7 +48,8 @@ function resumir(archivo, d) {
     ?? (s.objetivo && s.relajacion_lineal != null ? (s.objetivo - s.relajacion_lineal) / s.objetivo : null);
   return {
     archivo,
-    // familia: 'erdogan' en las heurísticas de Erdoğan et al. (2012) adaptadas
+    // familia: 'erdogan' en las heurísticas de Erdoğan et al. (2012) adaptadas y 'hornstra' en
+    // el ALNS de Hornstra et al. (2020)
     algoritmo: { clave, nombre: a.nombre ?? clave, variante, familia: p.familia ?? null },
     instancia: { nombre, n: i.n, id: i.id ?? null, h: i.h ?? null, banco: bancoDe(nombre) },
     objetivo: s.objetivo ?? null,
@@ -60,6 +61,8 @@ function resumir(archivo, d) {
     // Tiempos de ejecución, para comparar variantes sin abrir cada archivo
     segundos: s.segundos ?? null,
     segundosTotal: s.segundos_total ?? null,
+    // Segundos hasta encontrar la solución entregada (heurísticas; ALNS sigue hasta la hora)
+    segundosMejor: s.segundos_mejor ?? null,
     nodos: s.nodos ?? null,
     generado: d.generado ?? null,
   };

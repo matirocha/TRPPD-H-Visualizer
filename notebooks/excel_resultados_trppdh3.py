@@ -1,4 +1,5 @@
-"""Arma Outputs/resumenes/gurobi_resultados.xlsx: Gurobi (4 variantes) + 5 heurísticas con réplicas.
+"""Arma Outputs/resumenes/gurobi_resultados.xlsx: Gurobi (4 variantes) + 5 heurísticas de Erdoğan
+et al. (2012) + 2 ALNS de Hornstra et al. (2020), con sus réplicas.
 
     python excel_resultados_trppdh3.py              # reescribe Outputs/resumenes/gurobi_resultados.xlsx
     python excel_resultados_trppdh3.py otro.xlsx    # o lo guarda en otro archivo
@@ -8,20 +9,24 @@ Lee
     Outputs/resumenes/heuristicas_replicas.csv         las réplicas de las heurísticas
                                                        (npm run heuristicas -- --replicas 10 ...)
     Outputs/resumenes/heuristicas/**/*.xlsx            las réplicas de lote_heuristicas_trppdh3.py
-                                                       (n = 80 a 200, sin Gurobi): se copian aquí
-                                                       los heuristicas_<banco>.xlsx de cada corrida
+                                                       (n = 80 a 200, sin Gurobi) y de
+                                                       lote_alns_trppdh3.py (n = 5 a 200): se copian
+                                                       aquí heuristicas_erdogan.xlsx y
+                                                       heuristicas_alns.xlsx de cada corrida
 y escribe cinco hojas:
     Resumen                          promedios por banco y N (fórmulas sobre Resultados y Detalle)
     Resultados                       una fila por instancia: BKS, su origen, las 4 variantes de
-                                     Gurobi y las 5 heurísticas (fórmulas sobre la hoja de réplicas)
+                                     Gurobi y los 7 algoritmos (fórmulas sobre la hoja de réplicas)
     Heurísticas y metaheurísticas    una fila por instancia × algoritmo × réplica
     Detalle                          una fila por corrida de Gurobi
     Definiciones                     parámetros y definición de cada columna
 
 BKS (best known solution) = menor Σ Dᵢ entre las cotas superiores de las 4 variantes de Gurobi
-y el mejor costo (en sus réplicas) de cada heurística; en las instancias sin Gurobi (n ≥ 80),
-solo de las heurísticas. GAP sol. entera = (Cota superior − BKS) / BKS. Las fórmulas se recalculan al abrir el archivo en Excel (MINIFS: Excel 2019 o 365).
-Si faltan réplicas, las celdas de esa heurística quedan vacías y el BKS usa lo que haya.
+y el mejor costo (en sus réplicas) de cada heurística o ALNS; en las instancias sin Gurobi
+(n ≥ 80), solo de estos. GAP sol. entera = (Cota superior − BKS) / BKS. Las fórmulas se
+recalculan al abrir el archivo en Excel (MINIFS: Excel 2019 o 365).
+Si faltan réplicas, las celdas de ese algoritmo quedan vacías y el BKS usa lo que haya; la
+columna Réplicas dice cuántas hay (útil mientras ALNS sigue corriendo en el clúster).
 """
 
 import csv
@@ -29,10 +34,12 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
 from openpyxl.workbook.properties import CalcProperties
@@ -51,7 +58,11 @@ ALGORITMOS = [("dos_fases", "2 fases", "Heurística 2 fases"),
               ("ils_exacto", "ILS exacto", "ILS exacto"),
               ("ils_heuristico", "ILS heurístico", "ILS heurístico"),
               ("its_exacto", "ITS exacto", "ITS exacto"),
-              ("its_heuristico", "ITS heurístico", "ITS heurístico")]
+              ("its_heuristico", "ITS heurístico", "ITS heurístico"),
+              ("alns_exacto", "ALNS exacto", "ALNS exacto"),
+              ("alns_heuristico", "ALNS heurístico", "ALNS heurístico")]
+ALNS = ("alns_exacto", "alns_heuristico")   # Hornstra et al. (2020); el resto, Erdoğan et al. (2012)
+N_REPLICAS = 10   # réplicas previstas por instancia y algoritmo (semillas 1 a 10)
 HOJA_REP = "Heurísticas y metaheurísticas"
 REP = f"'{HOJA_REP}'!"
 TOL = "1E-6"   # tolerancia relativa para decidir si un costo alcanza el BKS
@@ -109,7 +120,7 @@ LECTURA = [
 # 22 al 25-11-2026; si se vuelven a correr, revisar que sigan siendo ciertas.
 LECTURA_GRANDES = [
     "• N = 80 a 200 (Erdoğan et al., 2012: ID 1 a 10, h = 20/N): solo heurísticas, sin Gurobi (columnas "
-    "—); el BKS es el mejor costo de las 5. Se corrieron en el clúster con Python "
+    "—); el BKS es el mejor costo de las 5 (y de ALNS donde tiene réplicas). Se corrieron en el clúster con Python "
     "(lote_heuristicas_trppdh3.py), 10 réplicas y un límite de 1 hora por réplica.",
     "• Con ese límite, ILS exacto e ILS heurístico se cortan en todas sus réplicas desde N = 80, ITS exacto "
     "desde N = 140 (y 1 réplica en N = 120) e ITS heurístico en N = 180 (90 de 100) y N = 200 (70 de 100). "
@@ -124,6 +135,31 @@ LECTURA_GRANDES = [
     "exacto en 69 de las 70 instancias.",
     "• La heurística de 2 fases queda en promedio 12,7 % sobre el BKS en N = 80 a 200 (de 9,1 % en "
     "N = 200 a 14,8 % en N = 140).",
+]
+
+# Lectura de ALNS (Hornstra et al., 2020). Cifras de las réplicas parciales del clúster
+# (heuristicas_alns.xlsx del 03-12-2026); al agregar más réplicas, revisar que sigan siendo ciertas.
+LECTURA_ALNS = [
+    "• ALNS (Hornstra et al., 2020), resultados parciales del clúster: N = 5 a 50 completos con los 2 ALNS "
+    "(salvo vigo_n10_id10_h1, con 4 de 10 réplicas de ALNS heurístico); en N = 60 y 80 solo hay réplicas de "
+    "ALNS heurístico, en 10 y 5 instancias, y N = 100 a 200 están pendientes (hoja Definiciones). Cada "
+    "réplica usa la hora completa: la hora es su criterio de parada.",
+    "• Ningún ALNS mejora el BKS ni baja de un óptimo probado de Gurobi. Con su mejor réplica, ALNS exacto "
+    "alcanza el BKS en las 240 instancias de N = 5 a 50, como ILS exacto, y ALNS heurístico en 234 (29 de 30 "
+    "en N = 25 y 25 de 30 en N = 50).",
+    "• Por réplica (GAP promedio), hasta N = 25 los 2 ALNS quedan en 0,009 % o menos y ALNS exacto alcanza el "
+    "BKS en 99,7 % a 100 % de sus réplicas. De N = 30 a 50, ALNS exacto queda entre 0,022 % y 0,063 %, cerca "
+    "de ILS exacto (0,003 % a 0,026 %), y ALNS heurístico llega a 0,137 % en N = 50. En cada N de 5 a 50 los 2 "
+    "ALNS tienen un GAP promedio menor o igual que ILS heurístico, ITS exacto e ITS heurístico.",
+    "• ALNS hace ≈ 7,3 millones de iteraciones en la hora con N = 10, y 35 000 (exacto) y 73 000 (heurístico) "
+    "con N = 50. En N = 50 encuentra su mejor solución, en promedio, a los 287 s (exacto) y 862 s (heurístico); "
+    "ILS exacto termina sus 400 iteraciones en 112 s (Node en el PC; ALNS, Python en el clúster).",
+    "• La evaluación heurística hace cada iteración de ALNS de 2,1 a 4,8 veces más rápida desde N = 15 (con "
+    "N = 5 y 10 casi no cambia), pero desde N = 40 alcanza el BKS en menos réplicas que la exacta: 79 % y 61 % "
+    "contra 98 % y 83 % en N = 40 y 50.",
+    "• N = 60 y 80 apenas empiezan (solo ALNS heurístico: 15 réplicas en las 10 instancias de N = 60 con "
+    "h = 0,1 y 1 réplica en 5 instancias de N = 80): alcanza el BKS en 6 de 10 y en 1 de 5 instancias, con GAP "
+    "promedio de 0,10 % y 0,76 %. Son muy pocas réplicas para compararlo con las otras heurísticas.",
 ]
 
 
@@ -167,9 +203,11 @@ def archivos_replicas():
 
 
 def leer_excel_replicas():
-    """Filas (con las claves del CSV) de los Excel de lote_heuristicas_trppdh3.py."""
+    """Filas (con las claves del CSV) de los Excel de lote_heuristicas_trppdh3.py y de
+    lote_alns_trppdh3.py (mismos encabezados, más Costo solución inicial en el de ALNS)."""
+    from lote_alns_trppdh3 import COLUMNAS as COLUMNAS_ALNS
     from lote_heuristicas_trppdh3 import COLUMNAS, HOJA_REPLICAS
-    claves = {encabezado: clave for clave, encabezado, _, _ in COLUMNAS}
+    claves = {encabezado: clave for clave, encabezado, _, _ in COLUMNAS + COLUMNAS_ALNS}
     filas = []
     for archivo in sorted(CARPETA_EXCEL_REPLICAS.rglob("*.xlsx")):
         if archivo.name.startswith("~$") or archivo.stem.endswith("_tmp"):
@@ -221,9 +259,54 @@ def leer_replicas():
             "ruta": r["ruta"], "politica": str(r["politica"]),
             # Excel del clúster: Sí / No; las corridas de Node (N ≤ 60) no tenían límite
             "tiempo_agotado": r.get("tiempo_agotado") or "—",
+            "inicial": num("inicial"),   # solo ALNS (las de Erdoğan no lo registran)
         })
     filas.sort(key=lambda f: (f["n"], f["h"], f["id"], f["banco"], orden_alg.index(f["clave"]), f["replica"]))
     return filas
+
+
+def _tramos(valores, todos):
+    """[5, 10, 15, 40] dentro de [5, 10, 15, 20, …] → «5 a 15 y 40»: tramos seguidos de `todos`."""
+    grupos = []
+    for v in valores:
+        if grupos and todos.index(v) == todos.index(grupos[-1][-1]) + 1:
+            grupos[-1].append(v)
+        else:
+            grupos.append([v])
+    partes = [f"{g[0]}" if len(g) == 1 else f"{g[0]}, {g[1]}" if len(g) == 2 else f"{g[0]} a {g[-1]}"
+              for g in grupos]
+    return ", ".join(partes[:-1]) + (" y " if len(partes) > 1 else "") + partes[-1]
+
+
+def pendientes(replicas, base, instancias):
+    """[(algoritmo, texto)] de los algoritmos a los que les faltan réplicas, por N: completos
+    (N_REPLICAS en cada instancia), parciales (cuántas hay) y sin réplicas."""
+    por_n = {}
+    for nombre in instancias:
+        por_n.setdefault(base[nombre]["n"], []).append(nombre)
+    todos = sorted(por_n)
+    cuenta = Counter((f["clave"], f["instancia"]) for f in replicas)
+    textos = []
+    for clave, nombre_alg, _ in ALGORITMOS:
+        completos, parciales, sin = [], [], []
+        for n in todos:
+            hechas = [cuenta[(clave, i)] for i in por_n[n]]
+            if all(h >= N_REPLICAS for h in hechas):
+                completos.append(n)
+            elif not any(hechas):
+                sin.append(n)
+            else:
+                faltan = [(i, h) for i, h in zip(por_n[n], hechas) if 0 < h < N_REPLICAS]
+                detalle = (f" ({faltan[0][0]}: {faltan[0][1]} de {N_REPLICAS})"
+                           if len(faltan) == 1 and sum(1 for h in hechas if h) == len(hechas) else "")
+                parciales.append(f"N = {n}: {sum(hechas)} de {N_REPLICAS * len(hechas)} réplicas, en "
+                                 f"{sum(1 for h in hechas if h)} de {len(hechas)} instancias{detalle}")
+        if not parciales and not sin:
+            continue
+        partes = ([f"completo en N = {_tramos(completos, todos)}"] if completos else []) + parciales + \
+                 ([f"sin réplicas en N = {_tramos(sin, todos)}"] if sin else [])
+        textos.append((nombre_alg, "; ".join(partes)))
+    return textos
 
 
 # ------------------------------ Excel ------------------------------
@@ -267,7 +350,7 @@ POR_VARIANTE = [("Costo", 12), ("Cota inferior", 12), ("Cota superior", 12), ("G
                 ("GAP sol. entera", 10), ("Tiempo (s)", 11), ("Nodos", 11)]
 POR_HEURISTICA = [("Costo Promedio", 12), ("Mejor Costo", 12), ("GAP Promedio", 10),
                   ("GAP Mejor Costo", 10), ("Tiempo Promedio (s)", 11),
-                  ("Tiempo Promedio Iteraciones (s)", 13)]
+                  ("Tiempo Promedio Iteraciones (s)", 13), ("Réplicas", 9)]
 
 
 def columnas_resultados():
@@ -281,7 +364,7 @@ def columnas_resultados():
     heur = {}
     for clave, _, _ in ALGORITMOS:
         heur[clave] = {k: L(col + i) for i, k in enumerate(
-            ["promedio", "mejor", "gap_promedio", "gap_mejor", "tiempo", "tiempo_iteracion"])}
+            ["promedio", "mejor", "gap_promedio", "gap_mejor", "tiempo", "tiempo_iteracion", "replicas"])}
         col += len(POR_HEURISTICA)
     return gurobi, heur
 
@@ -291,12 +374,12 @@ def hoja_replicas(ws, filas, fila_de):
     columnas = [("Banco", 10, None), ("Instancia", 26, None), ("N", 6, None), ("ID", 6, None),
                 ("h", 6, None), ("Algoritmo", 15, None), ("Réplica", 8, None), ("Semilla", 8, None),
                 ("Costo", 12, NUM), ("BKS", 12, NUM), ("GAP vs BKS", 10, PCT), ("Tiempo (s)", 11, SEG),
-                ("Tiempo 2 fases (s)", 11, SEG), ("Tiempo búsqueda (s)", 11, SEG),
+                ("Tiempo solución inicial (s)", 11, SEG), ("Tiempo búsqueda (s)", 11, SEG),
                 ("Iteraciones", 11, ENTERO), ("Tiempo por iteración (s)", 12, SEG_IT),
                 ("Iteración de la mejor", 11, ENTERO), ("Tiempo a la mejor (s)", 11, SEG),
                 ("Evaluaciones exactas", 13, ENTERO), ("Evaluaciones heurísticas", 13, ENTERO),
                 ("Fecha", 17, "yyyy-mm-dd hh:mm"), ("Ruta", 40, None), ("Política (s_i)", 22, None),
-                ("Cortada por tiempo", 10, None)]
+                ("Cortada por tiempo", 10, None), ("Costo solución inicial", 12, NUM)]
     for col, (texto, ancho, _) in enumerate(columnas, 1):
         celda(ws, 1, col, texto, BLANCA, relleno=AZUL, alineacion=CENTRO)
         ws.column_dimensions[L(col)].width = ancho
@@ -309,7 +392,7 @@ def hoja_replicas(ws, filas, fila_de):
                    f["segundos_inicial"], f["segundos_busqueda"], f["iteraciones"],
                    f["segundos_por_iteracion"], f["iteracion_mejor"], f["segundos_mejor"],
                    f["evaluaciones_exactas"], f["evaluaciones_heuristicas"], f["fecha"], f["ruta"],
-                   f["politica"], f["tiempo_agotado"]]
+                   f["politica"], f["tiempo_agotado"], f["inicial"]]
         for col, (valor, (_, _, formato)) in enumerate(zip(valores, columnas), 1):
             celda(ws, r, col, valor, formato=formato)
     ws.freeze_panes = "C2"
@@ -361,8 +444,9 @@ def hoja_resultados(ws, gurobi, bases, instancias, n_rep):
                 f'=IF(ISNUMBER({col["mejor"]}{r}),({col["mejor"]}{r}-$F{r})/$F{r},"")',
                 f'=IF({hay},AVERAGEIFS({rango("L")},{criterio}),"")',
                 (f'=IF({hay},AVERAGEIFS({rango("P")},{criterio}),"")' if clave != "dos_fases" else "—"),
+                f'=IF({hay},COUNTIFS({criterio}),"")',
             ]
-            formatos = [NUM, NUM, PCT, PCT, SEG, SEG_IT]
+            formatos = [NUM, NUM, PCT, PCT, SEG, SEG_IT, ENTERO]
             for k, (v, fmt) in enumerate(zip(formulas, formatos)):
                 celda(ws, r, inicio + k, v, formato=fmt,
                       alineacion=Alignment(horizontal="center") if v == "—" else None)
@@ -376,6 +460,16 @@ def hoja_resultados(ws, gurobi, bases, instancias, n_rep):
         celda(ws, r, 7, f"=MID({'&'.join(partes)},3,400)", relleno=VERDE)
     ultima = len(instancias) + 2
     separadores(ws, inicios, 1, ultima)
+    # En verde, el bloque de cada variante o heurística cuya solución es la BKS (cota superior o
+    # mejor réplica), como en heuristicas_erdogan.xlsx. Es formato condicional porque el BKS es una
+    # fórmula; en Gurobi reemplaza al amarillo del límite de tiempo cuando la solución es la BKS.
+    verde = PatternFill(start_color=VERDE.fgColor.rgb, end_color=VERDE.fgColor.rgb, fill_type="solid")
+    solucion = [cg[v]["cota_superior"] for v, _ in VARIANTES] + [ch[c]["mejor"] for c, _, _ in ALGORITMOS]
+    anchos = [len(POR_VARIANTE)] * len(VARIANTES) + [len(POR_HEURISTICA)] * len(ALGORITMOS)
+    for inicio, col, ancho in zip(inicios[2:], solucion, anchos):
+        alcanza = f"AND(ISNUMBER(${col}3),ISNUMBER($F3),ABS(${col}3-$F3)<={TOL}*$F3)"
+        ws.conditional_formatting.add(f"{L(inicio)}3:{L(inicio + ancho - 1)}{ultima}",
+                                      FormulaRule(formula=[alcanza], fill=verde))
     ws.freeze_panes = "H3"
     ws.auto_filter.ref = f"A2:{L(inicios[-1] + len(POR_HEURISTICA) - 1)}{ultima}"
     return fila_de
@@ -415,19 +509,27 @@ def hoja_detalle(ws, gurobi, instancias, ultima_res):
     return r
 
 
-def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, n_rep_total):
+def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ultima_rep):
     cg, ch = columnas_resultados()
+    n_erdogan = sum(f["clave"] not in ALNS for f in replicas)
+    n_alns = len(replicas) - n_erdogan
+    alns = (f" · 2 ALNS de Hornstra et al. (2020): {n_alns} réplicas (en curso, ver la columna Réplicas)"
+            if n_alns else "")
     celda(ws, 1, 1, "TRPPD-H3 · Gurobi 11.0.0, 1 hilo y 3 600 s por modelo (N = 5: corrida previa, ver "
-                    f"Definiciones) · {n_gurobi} instancias × 4 variantes = {n_det - 1} corridas · 5 heurísticas × "
-                    f"10 réplicas en {n_inst} instancias ({n_rep_total} corridas)", TITULO)
+                    f"Definiciones) · {n_gurobi} instancias × 4 variantes = {n_det - 1} corridas · 5 heurísticas de "
+                    f"Erdoğan × {N_REPLICAS} réplicas en {n_inst} instancias ({n_erdogan} corridas){alns}", TITULO)
     celda(ws, 2, 1, "Promedios sobre las instancias de cada N: con N ≤ 60, ID 1 a 10 × h 0,1 / 0,5 / 1 (30); "
-                    "con N ≥ 80, ID 1 a 10 con h = 20/N (10) y solo heurísticas (—: sin Gurobi). "
-                    "Fórmulas sobre las hojas Resultados y Detalle.")
+                    "con N ≥ 80, ID 1 a 10 con h = 20/N (10) y solo heurísticas (—: sin Gurobi). Los de un "
+                    "algoritmo usan solo las instancias en que tiene réplicas (Réplicas: las que hay de las "
+                    f"{N_REPLICAS} × instancias previstas). Fórmulas sobre las hojas Resultados, Detalle y "
+                    f"{HOJA_REP}.")
     por_variante = [("Óptimos", 9, ENTERO), ("Tiempo prom. (s)", 11, NUM), ("GAP prom.", 10, PCT),
                     ("GAP sol. entera prom.", 11, PCT), ("Nodos prom.", 12, ENTERO),
                     ("Alcanza la BKS (veces)", 10, ENTERO), ("Mejor cota (veces)", 10, ENTERO)]
     por_heur = [("GAP prom.", 10, PCT), ("GAP mejor costo prom.", 11, PCT), ("Tiempo prom. (s)", 11, SEG),
-                ("Tiempo prom. iteraciones (s)", 12, SEG_IT), ("Alcanza la BKS (veces)", 10, ENTERO)]
+                ("Tiempo prom. iteraciones (s)", 12, SEG_IT), ("Alcanza la BKS (veces)", 10, ENTERO),
+                ("Réplicas", 9, ENTERO)]
+    rep = lambda col: f"{REP}${col}$2:${col}${ultima_rep}"
     bloques = ([("Instancias", [("Banco", 10), ("N", 6), ("Instancias", 10)])]
                + [(e, [(t, a) for t, a, _ in por_variante]) for _, e in VARIANTES]
                + [(t, [(x, a) for x, a, _ in por_heur]) for _, _, t in ALGORITMOS])
@@ -461,7 +563,7 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, n_rep_total):
             ]
             for k, (v, (_, _, fmt)) in enumerate(zip(formulas, por_variante)):
                 celda(ws, r, inicio + k, v, formato=fmt)
-        for (clave, _, _), inicio in zip(ALGORITMOS, inicios[5:]):
+        for (clave, nombre_alg, _), inicio in zip(ALGORITMOS, inicios[5:]):
             col = ch[clave]
             formulas = [
                 f'=IFERROR(AVERAGEIFS({res(col["gap_promedio"])},{filtro}),"")',
@@ -470,6 +572,7 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, n_rep_total):
                 (f'=IFERROR(AVERAGEIFS({res(col["tiempo_iteracion"])},{filtro}),"")'
                  if clave != "dos_fases" else "—"),
                 f'=COUNTIFS({filtro},{res(col["gap_mejor"])},"<={TOL}")',
+                f'=COUNTIFS({rep("A")},$A{r},{rep("C")},$B{r},{rep("F")},"{nombre_alg}")',
             ]
             for k, (v, (_, _, fmt)) in enumerate(zip(formulas, por_heur)):
                 celda(ws, r, inicio + k, v, formato=fmt,
@@ -481,7 +584,7 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, n_rep_total):
     r = ultima + 2
     celda(ws, r, 1, "Lectura", NEGRITA)
     sin_gurobi = sorted(n for g in grupos if g not in con_gurobi for n in [g[1]])
-    extra = LECTURA_GRANDES if sin_gurobi else []
+    extra = (LECTURA_GRANDES if sin_gurobi else []) + (LECTURA_ALNS if n_alns else [])
     for texto in LECTURA + extra:
         r += 1
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=inicios[-1] + len(por_heur) - 1)
@@ -489,13 +592,17 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, n_rep_total):
         ws.row_dimensions[r].height = 28
 
 
-def hoja_definiciones(ws, gurobi, replicas):
+def hoja_definiciones(ws, gurobi, replicas, faltan):
     ws.column_dimensions["A"].width = 30
     ws.column_dimensions["B"].width = 100
-    celda(ws, 1, 1, "TRPPD-H3 · resultados de Gurobi y de las heurísticas", TITULO)
+    celda(ws, 1, 1, "TRPPD-H3 · resultados de Gurobi, de las heurísticas de Erdoğan y de ALNS", TITULO)
     fechas = sorted(f["fecha"] for c in gurobi.values() for f in c.values() if f["fecha"])
-    fechas_rep = sorted(f["fecha"] for f in replicas if f["fecha"])
-    motores = sorted({f["motor"] for f in replicas if f["motor"]})
+    erdogan = [f for f in replicas if f["clave"] not in ALNS]
+    alns = [f for f in replicas if f["clave"] in ALNS]
+    fechas_rep = sorted(f["fecha"] for f in erdogan if f["fecha"])
+    fechas_alns = sorted(f["fecha"] for f in alns if f["fecha"])
+    motores = sorted({f["motor"] for f in erdogan if f["motor"]})
+    motores_alns = sorted({f["motor"] for f in alns if f["motor"]})
     n_iter = sorted({f["n_iter"] for f in replicas if f["n_iter"]})
     n_rep = max((f["replica"] for f in replicas), default=0)
     fmt = lambda d: d.strftime("%Y-%m-%d %H:%M")
@@ -506,19 +613,23 @@ def hoja_definiciones(ws, gurobi, replicas):
                           "heurísticas, h = 20/N como en Erdoğan et al. (2012)"),
         ("Pendiente", "Battarra N = 30, 40, 50 (sin sufijo) y 60 (_Battarra) no están en estos resultados"),
         ("ID / h", "1 a 10 / 0,1, 0,5 y 1 (N ≤ 60); h = 20/N (N ≥ 80)"),
-        ("Límite de tiempo", "Gurobi: 3 600 s por modelo. Heurísticas: sin límite con N ≤ 60; 3 600 s por "
-                             "réplica con N ≥ 80 (2 fases + búsqueda)"),
+        ("Límite de tiempo", "Gurobi: 3 600 s por modelo. Heurísticas de Erdoğan: sin límite con N ≤ 60; "
+                             "3 600 s por réplica con N ≥ 80 (2 fases + búsqueda). ALNS: 3 600 s por réplica "
+                             "en todo N y sin tope de iteraciones: la hora es su criterio de parada"),
         ("Hilos", 1),
         ("Gurobi", "11.0.0 (clúster, arreglos SLURM 18139548 a 18147117), N = 10 a 60. Las 120 corridas de "
                    "N = 5 son anteriores (29-10-2026) y sus JSON no registran límite de tiempo, hilos ni "
                    "relajación lineal; todas terminan en el óptimo"),
         ("Gurobi corrido entre", f"{fmt(fechas[0])} y {fmt(fechas[-1])}" if fechas else "—"),
         ("JSON de Gurobi", "Outputs/gurobi/<variante>/<instancia>.json"),
-        ("Corridas de heurísticas", f"{len(replicas)} = instancias × 5 algoritmos × {n_rep} réplicas"),
+        ("Corridas de heurísticas", f"{len(replicas)} = instancias × algoritmos × {n_rep} réplicas: "
+                                    f"{len(erdogan)} de las 5 heurísticas de Erdoğan et al. (2012) y "
+                                    f"{len(alns)} de los 2 ALNS de Hornstra et al. (2020)"),
         ("Réplicas", "Corridas independientes del mismo algoritmo sobre la misma instancia; la réplica r usa "
                      "la semilla r (r = 1 a 10) del generador de números al azar (mulberry32). La heurística "
                      "de 2 fases no usa azar: sus réplicas dan el mismo costo y solo sirven para promediar "
                      "el tiempo."),
+        *[(f"Réplicas pendientes · {nombre}", texto) for nombre, texto in faltan],
         ("Parámetros ILS / ITS", f"N_iter = {', '.join(map(str, n_iter)) or '200'} por solución inicial "
                                  "(2 soluciones iniciales: sentido del TSP e inverso). ILS: N_iter iteraciones "
                                  "de perturbación + búsqueda local. ITS: ⌊√N_iter⌋ = 14 iteraciones de "
@@ -530,9 +641,23 @@ def hoja_definiciones(ws, gurobi, replicas):
                                      "con 1 hora por réplica (sin corte, mismas rutas y costos que Node con la "
                                      "misma semilla)"),
         ("Heurísticas corridas entre", f"{fmt(fechas_rep[0])} y {fmt(fechas_rep[-1])}" if fechas_rep else "—"),
+        ("Parámetros ALNS", "Hornstra et al. (2020), Sección 6.1: q al azar entre 10 % y 35 % de n clientes "
+                            "quitados por iteración, p = 3, pesos iniciales 100, σ = (11, 3, 4), reinicio de "
+                            "pesos cada 100 iteraciones (con búsqueda local a la solución actual) y recocido "
+                            "simulado: T0 acepta con probabilidad 0,5 una solución 5 % peor que la inicial y la "
+                            "temperatura baja de forma geométrica con el tiempo hasta 0,2 % de T0. Solución "
+                            "inicial: los clientes en orden al azar, cada uno en su mejor posición factible. "
+                            "ALNS exacto evalúa todas las rutas con el DP exacto (O(n²)); ALNS heurístico usa "
+                            "la regla del umbral (O(n)) en los operadores y el DP exacto en la solución de cada "
+                            "iteración. La adaptación al TRPPD-H3 está descrita en notebooks/ALNS_exacto.py"),
+        ("ALNS corrido con", f"{', '.join(motores_alns) or '—'}, en el clúster: notebooks/lote_alns_trppdh3.py, "
+                             "1 hora por réplica"),
+        ("ALNS corrido entre", f"{fmt(fechas_alns[0])} y {fmt(fechas_alns[-1])}" if fechas_alns else "—"),
         ("Réplicas leídas de", "Outputs/resumenes/heuristicas_replicas.csv (N ≤ 60) y los Excel de "
-                               "lote_heuristicas_trppdh3.py en Outputs/resumenes/heuristicas/ (N ≥ 80); la mejor "
-                               "réplica de cada instancia queda en Outputs/erdogan/<algoritmo>/<instancia>.json"),
+                               "lote_heuristicas_trppdh3.py (heuristicas_erdogan.xlsx, N ≥ 80) y de "
+                               "lote_alns_trppdh3.py (heuristicas_alns.xlsx) en Outputs/resumenes/heuristicas/; "
+                               "la mejor réplica de cada instancia de las heurísticas de Erdoğan queda en "
+                               "Outputs/erdogan/<algoritmo>/<instancia>.json"),
         ("Generado", datetime.now().replace(microsecond=0)),
     ]
     r = 3
@@ -544,8 +669,8 @@ def hoja_definiciones(ws, gurobi, replicas):
 
     definiciones = [
         ("BKS", "Best known solution: menor Σ Dᵢ entre la cota superior de las 4 variantes de Gurobi y el "
-                "mejor costo (en sus réplicas) de cada una de las 5 heurísticas. Con N ≥ 80 no hay Gurobi: "
-                "solo las heurísticas."),
+                "mejor costo (en sus réplicas) de cada una de las 5 heurísticas y los 2 ALNS. Con N ≥ 80 no "
+                "hay Gurobi: solo las heurísticas y ALNS."),
         ("Origen BKS", "Métodos que alcanzan el BKS (diferencia relativa ≤ 1E-6); si hay empate se listan "
                        "todos."),
         ("Costo", "Σ Dᵢ de la mejor solución entera encontrada (ObjVal de Gurobi)."),
@@ -563,22 +688,37 @@ def hoja_definiciones(ws, gurobi, replicas):
         ("Tiempo total (s)", "Construcción del modelo + resolución + lectura de la solución (hoja Detalle)."),
         ("Nodos", "Nodos explorados por el branch and cut (NodeCount)."),
         ("Estado", "OPTIMAL: óptimo probado. TIME_LIMIT: se alcanzó el límite de tiempo."),
-        ("Costo Promedio", "Promedio del Σ Dᵢ de las 10 réplicas de la heurística."),
-        ("Mejor Costo", "Menor Σ Dᵢ de las 10 réplicas."),
+        ("Costo Promedio", "Promedio del Σ Dᵢ de las réplicas del algoritmo (10, o las que haya: columna "
+                           "Réplicas)."),
+        ("Mejor Costo", "Menor Σ Dᵢ de sus réplicas."),
         ("GAP Promedio", "(Costo Promedio − BKS) / BKS = promedio de (costo de cada réplica − BKS) / BKS."),
         ("GAP Mejor Costo", "(Mejor Costo − BKS) / BKS."),
-        ("Tiempo Promedio (s)", "Tiempo total de la corrida (2 fases + búsqueda), promedio de las 10 réplicas."),
-        ("Cortada por tiempo", f"Hoja {HOJA_REP}: Sí si la réplica llegó al límite de 1 hora antes de "
-                               "completar sus iteraciones (N ≥ 80); informa la mejor ruta encontrada hasta "
-                               "ese momento. — = corrida sin límite (N ≤ 60)."),
-        ("Tiempo Promedio Iteraciones (s)", "Tiempo de búsqueda (sin las 2 fases) dividido por el número de "
-                                            "iteraciones de la corrida, promedio de las 10 réplicas. ILS: 2 × "
+        ("Tiempo Promedio (s)", "Tiempo total de la corrida (solución inicial + búsqueda), promedio de sus "
+                                "réplicas. ALNS usa siempre la hora completa; para comparar su rapidez sirve "
+                                f"Tiempo a la mejor (hoja {HOJA_REP})."),
+        ("Réplicas", "Hoja Resultados: réplicas del algoritmo en la instancia (10 previstas). Hoja Resumen: "
+                     "réplicas en todas las instancias de ese N (10 × instancias); si son menos, el algoritmo "
+                     "no ha terminado y sus promedios usan solo las instancias que tienen réplicas."),
+        ("Cortada por tiempo", f"Hoja {HOJA_REP}: Sí si la réplica llegó al límite de 1 hora; informa la mejor "
+                               "ruta encontrada hasta ese momento. Heurísticas de Erdoğan: con N ≥ 80, antes de "
+                               "completar sus iteraciones; — = corrida sin límite (N ≤ 60). ALNS: siempre Sí, "
+                               "porque la hora es su criterio de parada."),
+        ("Tiempo Promedio Iteraciones (s)", "Tiempo de búsqueda (sin la solución inicial) dividido por el número "
+                                            "de iteraciones de la corrida, promedio de sus réplicas. ILS: 2 × "
                                             "200 iteraciones (perturbación + búsqueda local); ITS: 2 × 14 "
-                                            "(perturbación + búsqueda tabú de 14 pasos). 2 fases no itera (—)."),
-        ("Iteración de la mejor", f"Hoja {HOJA_REP}: iteración (contando las dos corridas, una tras otra) en "
-                                  "que se alcanzó por primera vez el costo final; 0 = la solución de 2 fases "
-                                  "no se mejoró."),
+                                            "(perturbación + búsqueda tabú de 14 pasos); ALNS: destruir + "
+                                            "reparar + evaluar, más la búsqueda local cuando hay una nueva "
+                                            "mejor solución y cada 100 iteraciones. 2 fases no itera (—)."),
+        ("Tiempo solución inicial (s)", f"Hoja {HOJA_REP}: ILS e ITS parten de la heurística de 2 fases (su "
+                                        "tiempo); ALNS, de los clientes en orden al azar, cada uno insertado en "
+                                        "su mejor posición factible."),
+        ("Iteración de la mejor", f"Hoja {HOJA_REP}: ILS e ITS: iteración (contando las dos corridas, una tras "
+                                  "otra) en que se alcanzó por primera vez el costo final; 0 = la solución de 2 "
+                                  "fases no se mejoró. ALNS: iteración en que encontró su mejor solución; 0 = "
+                                  "la inicial."),
         ("Tiempo a la mejor (s)", f"Hoja {HOJA_REP}: segundos desde el inicio hasta esa iteración."),
+        ("Costo solución inicial", f"Hoja {HOJA_REP}: Σ Dᵢ de la solución inicial de ALNS (vacío en las "
+                                   "heurísticas de Erdoğan)."),
         ("Óptimos", "Hoja Resumen: instancias con estado OPTIMAL."),
         ("Alcanza la BKS (veces)", "Hoja Resumen: instancias en que la variante (cota superior) o la heurística "
                                    "(mejor costo) alcanza el BKS; puede haber empates."),
@@ -598,7 +738,10 @@ def hoja_definiciones(ws, gurobi, replicas):
                     "del momento en que se detuvo.", alineacion=ARRIBA)
     r += 1
     celda(ws, r, 1, None, relleno=VERDE)
-    celda(ws, r, 2, "BKS y su origen (fórmulas).", alineacion=ARRIBA)
+    celda(ws, r, 2, "Hoja Resultados: BKS y su origen (fórmulas), y el bloque de cada variante de Gurobi "
+                    "(cota superior), heurística o ALNS (mejor réplica) que alcanza el BKS. Si una corrida de "
+                    "Gurobi cortada por tiempo alcanza el BKS, se ve en verde y no en amarillo (su GAP "
+                    "sigue indicando que no probó el óptimo).", alineacion=ARRIBA)
 
 
 def main():
@@ -624,8 +767,8 @@ def main():
     n_rep = hoja_replicas(ws_rep, replicas, fila_de)
     hoja_resultados(ws_res, gurobi, base, instancias, n_rep)
     n_det = hoja_detalle(ws_det, gurobi, instancias, len(instancias) + 2)
-    hoja_resumen(ws_resumen, grupos, con_gurobi, len(instancias), len(gurobi), n_det, len(replicas))
-    hoja_definiciones(ws_def, gurobi, replicas)
+    hoja_resumen(ws_resumen, grupos, con_gurobi, len(instancias), len(gurobi), n_det, replicas, n_rep)
+    hoja_definiciones(ws_def, gurobi, replicas, pendientes(replicas, base, instancias))
     wb.calculation = CalcProperties(fullCalcOnLoad=True)
 
     destino = Path(sys.argv[1]) if len(sys.argv) > 1 else DESTINO

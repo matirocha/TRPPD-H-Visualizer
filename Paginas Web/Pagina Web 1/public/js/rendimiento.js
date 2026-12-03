@@ -34,7 +34,7 @@ const METRICAS = {
   // La desviación del manifest respecto de la mejor solución conocida es, en Gurobi, el GAP sol. entera
   desviacion: {
     texto: 'GAP sol. entera', unidad: ' %', decimales: 2, escala: 100, relativo: 'puntos',
-    ayuda: '(Cota superior − BKS) / BKS, con BKS la mejor solución conocida: la menor entre las 4 variantes y las 5 heurísticas. 0 % es que la alcanza.',
+    ayuda: '(Cota superior − BKS) / BKS, con BKS la mejor solución conocida: la menor entre las 4 variantes, las 5 heurísticas de Erdoğan y los 2 ALNS. 0 % es que la alcanza.',
   },
 };
 

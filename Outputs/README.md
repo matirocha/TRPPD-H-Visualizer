@@ -14,6 +14,8 @@ Outputs/
   erdogan/          heurísticas de Erdoğan et al. (2012) adaptadas (npm run heuristicas)
     dos_fases/      TSP + Algoritmo 2.1
     ils_heuristico/ ils_exacto/ its_heuristico/ its_exacto/
+  alns/             ALNS de Hornstra et al. (2020), mejor réplica por instancia
+    alns_exacto/ alns_heuristico/   (notebooks/salidas_alns_trppdh3.py)
   enumeracion/      enumeración exhaustiva, n = 5 (generada con un script anterior)
   <algoritmo>/      cualquier algoritmo futuro
   resumenes/        gurobi_resultados.xlsx (corridas por lote), heuristicas_erdogan.csv
@@ -96,9 +98,15 @@ cd notebooks
 python excel_resultados_trppdh3.py   # reescribe resumenes/gurobi_resultados.xlsx
 ```
 
-El Excel calcula con fórmulas el BKS (mejor Σ D_i entre Gurobi y las 5 heurísticas), su
-origen, el GAP sol. entera = (cota superior − BKS) / BKS y, por heurística, costo promedio,
-mejor costo, sus GAP al BKS, tiempo promedio y tiempo promedio por iteración.
+El Excel calcula con fórmulas el BKS (mejor Σ D_i entre Gurobi, las 5 heurísticas y los 2
+ALNS), su origen, el GAP sol. entera = (cota superior − BKS) / BKS y, por heurística, costo
+promedio, mejor costo, sus GAP al BKS, tiempo promedio, tiempo promedio por iteración y
+réplicas hechas. Además del CSV, lee los Excel del clúster que estén en
+`resumenes/heuristicas/`: `heuristicas_erdogan.xlsx` (heurísticas, n = 80 a 200) y
+`heuristicas_alns.xlsx` (ALNS de Hornstra et al., 2020; por ahora parcial: n = 5 a 50
+completo y algunas réplicas de n = 60 y 80). Con ese mismo Excel,
+`python notebooks/salidas_alns_trppdh3.py` escribe en `alns/` el JSON de la mejor réplica
+de cada instancia, que es lo que la página lee para ALNS.
 
 Con n = 5 y n = 10 todas las variantes llegan al mismo óptimo Σ D_i; con n = 5
 también la enumeración. Desde n = 15 casi todas las corridas terminan por el

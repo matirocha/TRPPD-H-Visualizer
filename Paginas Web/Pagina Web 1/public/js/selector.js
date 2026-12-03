@@ -30,6 +30,8 @@ const DIMENSIONES = [
   {
     clave: 'alg', etiqueta: 'Algoritmo', ayuda: 'Quién resolvió',
     valor: (s) => s.algoritmo.clave, texto: (_, s) => nombreCorto(s.algoritmo.nombre),
+    // Orden alfabético de la clave, con el ALNS de Hornstra (alns_*) al final, después de ITS
+    grupo: (v) => (String(v).startsWith('alns_') ? 1 : 0),
   },
   {
     clave: 'var', etiqueta: 'Restricciones', ayuda: '(1)–(19) siempre',
@@ -94,7 +96,8 @@ export function crearSelector({ barra, enLinea, alElegir }) {
       const v = d.valor(s);
       if (!valores.has(v)) valores.set(v, d.texto(v, s));
     }
-    return [...valores.keys()].sort(ordenar).map((v) => ({ valor: v, texto: valores.get(v) }));
+    const grupo = d.grupo ?? (() => 0);
+    return [...valores.keys()].sort((a, b) => grupo(a) - grupo(b) || ordenar(a, b)).map((v) => ({ valor: v, texto: valores.get(v) }));
   }
 
   // --- Panel (compartido por el flotante y el de la sección) --------------------

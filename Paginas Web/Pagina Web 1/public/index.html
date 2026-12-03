@@ -110,8 +110,8 @@
       <div class="contenedor">
         <header class="seccion__cabecera" data-revelar>
           <p class="seccion__numero">03 · Heurísticas</p>
-          <h2 class="seccion__titulo" id="heuristicas-titulo">Las heurísticas de Erdoğan et al., con latencia</h2>
-          <p class="seccion__entrada">Erdoğan et al. (2012) resuelven el TSPPD-H con una solución inicial de dos fases y tres metaheurísticas. Aquí se adaptan al TRPPD-H<sub>3</sub>: con la ruta fija, la mejor política de cada cliente se sigue obteniendo con su programación dinámica, pero cada operación pesa por el número de clientes que retrasa. ILS e ITS se corren con la evaluación exacta de los vecinos y con la heurística lineal, para ver cuánto tiempo ahorra y cuánta calidad cuesta.</p>
+          <h2 class="seccion__titulo" id="heuristicas-titulo">Las heurísticas de Erdoğan et al. y el ALNS, con latencia</h2>
+          <p class="seccion__entrada">Erdoğan et al. (2012) resuelven el TSPPD-H con una solución inicial de dos fases y tres metaheurísticas. Aquí se adaptan al TRPPD-H<sub>3</sub>: con la ruta fija, la mejor política de cada cliente se sigue obteniendo con su programación dinámica, pero cada operación pesa por el número de clientes que retrasa. ILS e ITS se corren con la evaluación exacta de los vecinos y con la heurística lineal, para ver cuánto tiempo ahorra y cuánta calidad cuesta. Se suma el ALNS de Hornstra et al. (2020), con las mismas dos evaluaciones y una hora por réplica.</p>
         </header>
       </div>
       <div id="heuristicas-escena"></div>
@@ -138,6 +138,11 @@
             <p class="heur-metodo__marca">Metaheurísticas · Algoritmos 4.2 y 4.3</p>
             <h3 class="heur-metodo__titulo">ILS e ITS</h3>
             <p>Vecindarios relocate y 2-opt, solo con movimientos que respetan Q. <strong>ILS</strong>: N<sub>iter</sub> = 200 veces, N<sub>rand</sub> = 0,1·n movimientos al azar sobre la mejor ruta y búsqueda local con mejor mejora. <strong>ITS</strong>: ⌊√N<sub>iter</sub>⌋ = 14 perturbaciones, cada una seguida de 14 iteraciones de búsqueda tabú con lista de 0,5·n. Las dos parten de ambas soluciones iniciales (versión 2dir) y se informa la mejor.</p>
+          </article>
+          <article class="tarjeta heur-metodo heur-metodo--ancha">
+            <p class="heur-metodo__marca">Metaheurística · Hornstra et al. (2020), Algoritmo 1</p>
+            <h3 class="heur-metodo__titulo">ALNS · destruir y reparar</h3>
+            <p>Parte de los clientes en orden al azar, cada uno insertado en su mejor posición. En cada iteración un operador quita q clientes de la ruta (q al azar entre 0,1·n y 0,35·n) y otro los vuelve a insertar. <strong>Destrucción</strong>: aleatoria, peor, peor distancia, peor manipulación, relacionada y menor cantidad. <strong>Reparación</strong>: aleatoria, mejor inserción y mejor inserción perturbada. Los operadores se eligen por ruleta y su peso crece cuando dan una nueva mejor solución (+11), mejoran la actual (+3) o son aceptados (+4); cada 100 iteraciones los pesos vuelven a 100. Una solución peor se acepta con recocido simulado: al comienzo, una 5 % peor con probabilidad 0,5, y la temperatura baja hasta el 0,2 % de la inicial al cumplirse la hora. Cada nueva mejor solución, y la actual al reiniciar los pesos, pasa por una búsqueda local (reinserción, intercambio, 2-opt y Or-opt). Del artículo, escrito para varios vehículos, quedan fuera los operadores entre rutas. <strong>ALNS exacto</strong> evalúa las rutas con el DP y <strong>ALNS heurístico</strong> con el umbral; la solución de cada iteración se evalúa siempre con el DP.</p>
           </article>
         </div>
       </div>
@@ -201,6 +206,7 @@
       <p>Formulación TRPPD-H<sub>3</sub> · documento de trabajo, octubre de 2026.</p>
       <p>Battarra, M., Erdoğan, G., Laporte, G. y Vigo, D. (2010). The traveling salesman problem with pickups, deliveries, and handling costs. <em>Transportation Science</em>, 44(3), 383–399.</p>
       <p>Erdoğan, G., Battarra, M., Laporte, G. y Vigo, D. (2012). Metaheuristics for the traveling salesman problem with pickups, deliveries and handling costs. <em>Computers &amp; Operations Research</em>, 39(5), 1074–1086.</p>
+      <p>Hornstra, R. P., Silva, A., Roodbergen, K. J. y Coelho, L. C. (2020). The vehicle routing problem with simultaneous pickup and delivery and handling costs. <em>Computers &amp; Operations Research</em>, 115, 104858.</p>
       <p>Instancias: Gendreau, Laporte y Vigo (1999), adaptadas con la regla (79). En el mapa, los nodos se ubican en un polígono regular según su número de cliente.</p>
     </div>
   </footer>

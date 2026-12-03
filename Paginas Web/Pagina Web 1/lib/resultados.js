@@ -5,10 +5,12 @@
 // Si el libro trae guardados los valores de sus fórmulas (se abrió y se guardó en Excel), se usan
 // tal cual. Si no (el script lo escribe con openpyxl, que deja las fórmulas sin resultado), se
 // calculan con las mismas fórmulas del Excel desde los datos de sus propias hojas:
-//   BKS              = MIN(cota superior de las 4 variantes, mejor costo de las 5 heurísticas)
+//   BKS              = MIN(cota superior de las 4 variantes, mejor costo de las 5 heurísticas de
+//                      Erdoğan y de los 2 ALNS de Hornstra)
 //   GAP sol. entera  = (cota superior − BKS) / BKS
-//   Costo Promedio, Mejor Costo, Tiempo Promedio (s) y Tiempo Promedio Iteraciones (s) = promedio,
-//                      mínimo y promedios de las réplicas (hoja Heurísticas y metaheurísticas)
+//   Costo Promedio, Mejor Costo, Tiempo Promedio (s), Tiempo Promedio Iteraciones (s) y Réplicas =
+//                      promedio, mínimo, promedios y cantidad de las réplicas (hoja Heurísticas y
+//                      metaheurísticas)
 //   GAP Promedio / GAP Mejor Costo = (costo − BKS) / BKS
 // Las columnas se ubican por sus encabezados (filas 1 y 2), no por su letra.
 import { readFile, stat } from 'node:fs/promises';
@@ -17,7 +19,10 @@ import { OUTPUTS, listarSalidas } from './salidas.js';
 import { leerLibro } from './xlsx.js';
 
 export const ARCHIVO_EXCEL = path.join('resumenes', 'gurobi_resultados.xlsx');
-export const ALGORITMOS = ['dos_fases', 'ils_exacto', 'ils_heuristico', 'its_exacto', 'its_heuristico'];
+export const ALGORITMOS = ['dos_fases', 'ils_exacto', 'ils_heuristico', 'its_exacto', 'its_heuristico', 'alns_exacto', 'alns_heuristico'];
+// Familias de algoritmos con réplicas (parametros.familia de sus JSON): Erdoğan et al. (2012) y
+// el ALNS de Hornstra et al. (2020)
+export const FAMILIAS_HEURISTICAS = ['erdogan', 'hornstra'];
 // Carpeta de Gurobi (columna Variante de Detalle) y clave de la página: explicitación (20)-(23) y latencia (24)-(29)
 export const VARIANTES = { base: '00', explicitacion: '10', latencia: '01', completo: '11' };
 const HOJA_REPLICAS = 'Heurísticas y metaheurísticas';
@@ -28,7 +33,7 @@ const normal = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').t
 const BLOQUE_VARIANTE = { '(1)(19)': '00', '(1)(19)+(20)(23)': '10', '(1)(19)+(24)(29)': '01', '(1)(29)': '11' };
 const BLOQUE_HEURISTICA = {
   heuristica2fases: 'dos_fases', '2fases': 'dos_fases', ilsexacto: 'ils_exacto', ilsheuristico: 'ils_heuristico',
-  itsexacto: 'its_exacto', itsheuristico: 'its_heuristico',
+  itsexacto: 'its_exacto', itsheuristico: 'its_heuristico', alnsexacto: 'alns_exacto', alnsheuristico: 'alns_heuristico',
 };
 // Nombres del Origen BKS y de la columna Algoritmo de la hoja de réplicas → clave
 const NOMBRE_METODO = {
@@ -87,7 +92,7 @@ async function leerExcel(ruta) {
     if (h && !cHeur[h]) {
       cHeur[h] = Object.fromEntries(Object.entries({
         promedio: 'Costo Promedio', mejor: 'Mejor Costo', gapPromedio: 'GAP Promedio', gapMejor: 'GAP Mejor Costo',
-        segundos: 'Tiempo Promedio (s)', segundosIteracion: 'Tiempo Promedio Iteraciones (s)',
+        segundos: 'Tiempo Promedio (s)', segundosIteracion: 'Tiempo Promedio Iteraciones (s)', replicas: 'Réplicas',
       }).map(([k, e]) => [k, buscar(e, bloque)]));
     }
   }
@@ -104,7 +109,8 @@ async function leerExcel(ruta) {
       estados.set(`${fila[ci].valor}|${VARIANTES[fila[cv]?.valor] ?? ''}`, fila[ce]?.valor ?? null);
     }
   }
-  // Réplicas por heurística, de la hoja Definiciones («… × 10 réplicas»)
+  // Réplicas previstas por heurística, de la hoja Definiciones («… × 10 réplicas»); las hechas en
+  // cada instancia están en la columna Réplicas de cada bloque (Excel desde diciembre de 2026)
   let replicas = null;
   for (const fila of defs?.values() ?? []) {
     const m = String(fila[2]?.valor ?? '').match(/×\s*(\d+)\s*réplicas/);
@@ -150,7 +156,7 @@ async function leerExcel(ruta) {
       else h.replicas ??= replicas;
     }
   }
-  const datos = { modo: conValores ? 'valores' : 'formulas', replicas, filas };
+  const datos = { modo: conValores ? 'valores' : 'formulas', replicasPrevistas: replicas, filas };
   cache = { ruta, firma, datos };
   return datos;
 }
@@ -197,7 +203,8 @@ async function recalcular(buf, filas) {
 }
 
 /**
- * { generado, fuente: {excel, modo: 'valores' | 'formulas'}, instancias: [{ nombre, banco, n, id, h, bks, origen, gurobi, heuristicas }] }
+ * { generado, fuente: {excel, modo: 'valores' | 'formulas'}, replicasPrevistas (10, de Definiciones),
+ *   instancias: [{ nombre, banco, n, id, h, bks, origen, gurobi, heuristicas }] }
  *   gurobi[clave]       { archivo, estado, costo (= cota superior), cota (inferior), gap, gapEntera, segundos, nodos }
  *   heuristicas[clave]  { archivo (mejor réplica), replicas, promedio, mejor, gapPromedio, gapMejor,
  *                         segundos (promedio), segundosIteracion (promedio) }
@@ -217,7 +224,7 @@ export async function calcularResultados(salidas = null, dir = OUTPUTS) {
   }
   salidas ??= await listarSalidas(dir);
   const archivos = new Map(salidas.map((s) => [
-    s.algoritmo.familia === 'erdogan' ? `${s.instancia.nombre}|${s.algoritmo.clave}` : `${s.instancia.nombre}|gurobi:${VARIANTES[s.archivo.split('/')[1]]}`,
+    FAMILIAS_HEURISTICAS.includes(s.algoritmo.familia) ? `${s.instancia.nombre}|${s.algoritmo.clave}` : `${s.instancia.nombre}|gurobi:${VARIANTES[s.archivo.split('/')[1]]}`,
     s.archivo,
   ]));
   const instancias = datos.filas.map((f) => ({
@@ -228,6 +235,7 @@ export async function calcularResultados(salidas = null, dir = OUTPUTS) {
   return {
     generado: new Date().toISOString(),
     fuente: { excel: `Outputs/${ARCHIVO_EXCEL.split(path.sep).join('/')}`, modo: datos.modo },
+    replicasPrevistas: datos.replicasPrevistas,
     instancias,
   };
 }

@@ -1,5 +1,6 @@
 // Sección 03 · Heurísticas: las de Erdoğan et al. (2012) adaptadas al TRPPD-H3
-// (lib/heuristicas.js, corridas con npm run heuristicas) frente a Gurobi.
+// (lib/heuristicas.js, corridas con npm run heuristicas) y el ALNS de Hornstra et al. (2020)
+// (notebooks/ALNS_exacto.py, corrido en el clúster) frente a Gurobi.
 //
 // Una fila por algoritmo en los gráficos de comparacion.js. Gurobi entra con una sola
 // corrida por instancia: la variante con menor Σ D y, entre ellas, la más rápida. Las
@@ -12,7 +13,7 @@ const pct = (x, d = 3) => (x == null ? '—' : `${fmt(x * 100, d)} %`);
 const METRICAS = {
   segundos: {
     texto: 'Tiempo', unidad: ' s', log: true, formato: segundos,
-    ayuda: 'Runtime de Gurobi; en las heurísticas, desde leer la instancia hasta la solución, con el TSP incluido. Escala logarítmica.',
+    ayuda: 'Runtime de Gurobi; en las heurísticas, desde leer la instancia hasta la solución, con el TSP incluido. ALNS corre siempre la hora completa (su criterio de parada). Escala logarítmica.',
   },
   objetivo: {
     texto: 'Función objetivo', unidad: '', decimales: 2,
@@ -40,13 +41,23 @@ export const SERIES = [
   { clave: 'ils_exacto', corta: 'ILS exacto', etiqueta: 'ILS exacto', nombre: 'ILS exacto', vecindario: 'DP exacto, O(n²)' },
   { clave: 'its_heuristico', corta: 'ITS heur.', etiqueta: 'ITS heurístico', nombre: 'ITS heurístico', vecindario: 'umbral lineal, O(n)' },
   { clave: 'its_exacto', corta: 'ITS exacto', etiqueta: 'ITS exacto', nombre: 'ITS exacto', vecindario: 'DP exacto, O(n²)' },
+  { clave: 'alns_heuristico', corta: 'ALNS heur.', etiqueta: 'ALNS heurístico', nombre: 'ALNS heurístico', vecindario: 'umbral lineal, O(n)' },
+  { clave: 'alns_exacto', corta: 'ALNS exacto', etiqueta: 'ALNS exacto', nombre: 'ALNS exacto', vecindario: 'DP exacto, O(n²)' },
 ];
 const CLAVES = new Set(SERIES.map((v) => v.clave));
+// parametros.familia de los JSON: Erdoğan et al. (2012) y ALNS de Hornstra et al. (2020)
+const FAMILIAS = new Set(['erdogan', 'hornstra']);
+const esHeuristica = (s) => FAMILIAS.has(s.algoritmo.familia);
+const esAlns = (s) => s.algoritmo.familia === 'hornstra';
 
 export function serieDe(s) {
-  if (s.algoritmo.familia === 'erdogan') return CLAVES.has(s.algoritmo.clave) ? s.algoritmo.clave : null;
+  if (esHeuristica(s)) return CLAVES.has(s.algoritmo.clave) ? s.algoritmo.clave : null;
   return s.algoritmo.clave === 'gurobi' ? 'gurobi' : null;
 }
+
+// ALNS no termina al encontrar su mejor solución: sigue hasta la hora. Para decir cuándo llega
+// al mejor Σ D se usa el instante en que lo encontró.
+const llegada = (s) => (esAlns(s) ? s.segundosMejor ?? s.segundos : s.segundos);
 
 /**
  * Menor Σ D; a igual Σ D, la que probó optimalidad y después la más rápida (para Gurobi,
@@ -73,7 +84,8 @@ function nota(filas) {
   const gurobi = conSolucion.find((d) => d.v.clave === 'gurobi')?.s;
   const partes = [];
   if (llegan.length) {
-    partes.push(`${lista(llegan.map((d) => d.v.nombre))} ${llegan.length === 1 ? 'llega' : 'llegan'} al mejor Σ D<sub>i</sub> conocido, ${fmt(mejor)}, en ${segundos(Math.max(...llegan.map((d) => d.s.segundos)))} s o menos.`);
+    const conAlns = llegan.some((d) => esAlns(d.s));
+    partes.push(`${lista(llegan.map((d) => d.v.nombre))} ${llegan.length === 1 ? 'llega' : 'llegan'} al mejor Σ D<sub>i</sub> conocido, ${fmt(mejor)}, en ${segundos(Math.max(...llegan.map((d) => llegada(d.s))))} s o menos${conAlns ? ' (en ALNS cuenta cuándo lo encuentra: después sigue buscando hasta los 3 600 s)' : ''}.`);
   }
   if (faltan.length) {
     // Los que quedan a la misma distancia se nombran juntos
@@ -97,8 +109,9 @@ function nota(filas) {
 
 function tooltip(s, v) {
   const variante = v.clave === 'gurobi' ? ` (${s.algoritmo.nombre.split(' · ')[1] ?? s.algoritmo.nombre})` : '';
+  const alMejor = esAlns(s) && s.segundosMejor != null ? ` · encuentra su mejor a los ${segundos(s.segundosMejor)} s` : '';
   return `<strong>${v.etiqueta}</strong>${variante} · ${s.instancia.nombre}<br>`
-    + `Tiempo ${segundos(s.segundos)} s<br>`
+    + `Tiempo ${segundos(s.segundos)} s${alMejor}<br>`
     + `Σ D<sub>i</sub> = ${fmt(s.objetivo)} · desviación ${pct(s.desviacion)}<br>`
     + `GAP ${pct(s.gap)} · GAP relajación lineal ${pct(s.gapEntera, 2)}`;
 }
@@ -115,10 +128,10 @@ export function crear(raiz, _estado, opciones) {
     series: SERIES,
     serieDe,
     representante,
-    hayDatos: (salidas, mostrada) => salidas.some((s) => s.algoritmo.familia === 'erdogan' && mismoGrupo(s, mostrada)),
+    hayDatos: (salidas, mostrada) => salidas.some((s) => esHeuristica(s) && mismoGrupo(s, mostrada)),
     vacio: (mostrada) => {
       // Valores de n con corridas de las heurísticas, para decir dónde mirar
-      const ns = [...new Set(opciones.manifest().filter((s) => s.algoritmo.familia === 'erdogan').map((s) => s.instancia.n))].sort((a, b) => a - b);
+      const ns = [...new Set(opciones.manifest().filter(esHeuristica).map((s) => s.instancia.n))].sort((a, b) => a - b);
       const rango = ns.length ? ` (están para n = ${ns.length > 2 ? `${ns[0]} a ${ns.at(-1)}` : ns.join(' y ')})` : '';
       return `Las heurísticas no se corrieron con n = ${mostrada?.instancia.n ?? '—'}${rango}. `
         + 'Elige en el selector de arriba una instancia con otro n para compararlas con Gurobi.';

@@ -3,9 +3,10 @@
 //
 // 1. Comparación por instancia: una fila por instancia del n elegido, con la BKS (mejor solución
 //    conocida), Gurobi (tiempo, cota superior, GAP y GAP sol. entera de la variante elegida o la
-//    mejor de las 4) y cada heurística (tiempo promedio de sus réplicas y su mejor costo o su
-//    costo promedio, con cuánto queda sobre la BKS). Selectores de n, h, variante de Gurobi y
-//    costo de las heurísticas; el pie da promedios y cuántas instancias alcanzan la BKS.
+//    mejor de las 4) y cada heurística o ALNS (tiempo promedio de sus réplicas y su mejor costo o
+//    su costo promedio, con cuánto queda sobre la BKS; si tiene menos réplicas que las previstas,
+//    una marca dice cuántas). Selectores de n, h, variante de Gurobi y costo de las heurísticas;
+//    el pie da promedios y cuántas instancias alcanzan la BKS.
 // 2. Tiempo de ejecución según n (escalamiento.js), con la variante de Gurobi y el h de la tabla.
 import { segundos } from './comparacion.js';
 import { graficoTiempos } from './escalamiento.js';
@@ -17,6 +18,8 @@ export const HEURISTICAS = [
   { clave: 'ils_heuristico', titulo: 'ILS heurístico', corto: 'ILS heurístico' },
   { clave: 'its_exacto', titulo: 'ITS exacto', corto: 'ITS exacto' },
   { clave: 'its_heuristico', titulo: 'ITS heurístico', corto: 'ITS heurístico' },
+  { clave: 'alns_exacto', titulo: 'ALNS exacto', corto: 'ALNS exacto' },
+  { clave: 'alns_heuristico', titulo: 'ALNS heurístico', corto: 'ALNS heurístico' },
 ];
 const OPCIONES_GUROBI = [{ clave: 'mejor', texto: 'Mejor de las 4' }, ...VARIANTES.map((v) => ({ clave: v.clave, texto: v.etiqueta }))];
 const OPCIONES_COSTO = [{ clave: 'mejor', texto: 'Mejor réplica' }, { clave: 'promedio', texto: 'Promedio de las réplicas' }];
@@ -66,6 +69,7 @@ function selector(etiqueta, aria, opciones, actual, elegir, clase = '') {
  */
 export function tablaComparativa({ resultados, mostrada, actual, elegir, preferencias: p }) {
   const instancias = resultados?.instancias ?? [];
+  const previstas = resultados?.replicasPrevistas ?? 10;
   if (!instancias.length) {
     return el('article', { class: 'tarjeta rend-tarjeta rend-comp' },
       el('h3', { class: 'tarjeta__titulo' }, 'Comparación por instancia'),
@@ -154,8 +158,15 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
       const gap = conMejor ? r.gapMejor : r.gapPromedio;
       const clase = conMejor && esActual(r.archivo) ? ' rend-comp__actual' : '';
       const porIteracion = r.segundosIteracion != null ? ` · ${fmt(r.segundosIteracion, 6)} s por iteración` : '';
+      // Mientras un lote sigue corriendo (ALNS), la instancia puede tener menos réplicas que las previstas
+      const parcial = r.replicas != null && r.replicas < previstas;
       return [
-        el('td', { class: `rend-comp__tiempo rend-comp__inicio${clase}`, title: `Promedio de ${r.replicas} réplicas${porIteracion}` }, segundos(r.segundos)),
+        el('td', { class: `rend-comp__tiempo rend-comp__inicio${clase}`, title: `Promedio de ${r.replicas} réplicas${porIteracion}` },
+          segundos(r.segundos),
+          parcial ? el('span', {
+            class: 'rend-comp__marca rend-comp__marca--cs',
+            title: `Solo ${r.replicas} de ${previstas} réplicas: el lote de ${m.titulo} sigue corriendo y sus promedios usan las que hay`,
+          }, `${r.replicas}/${previstas}`) : null),
         el('td', { class: `rend-comp__fo${clase}` },
           conMejor
             ? abrir(r.archivo, fmt(costo), `Abrir la mejor réplica de ${m.titulo} en ${f.nombre}`, alcanza(gap))
@@ -215,7 +226,7 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
         el('tr', {},
           el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__fija rend-comp__id' }, 'ID'),
           el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__fija rend-comp__h' }, 'h'),
-          el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__bks', title: 'Mejor solución conocida: menor Σ Dᵢ entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas' }, 'BKS'),
+          el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__bks', title: 'Mejor solución conocida: menor Σ Dᵢ entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas de Erdoğan y los 2 ALNS' }, 'BKS'),
           el('th', { scope: 'colgroup', colspan: 4, class: 'rend-comp__grupo rend-comp__inicio' },
             'Gurobi', el('span', { class: 'rend-comp__variante' }, textoGurobi)),
           HEURISTICAS.map((m) => el('th', { scope: 'colgroup', colspan: 2, class: 'rend-comp__grupo rend-comp__inicio' },
@@ -233,7 +244,12 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
       el('tbody', {}, cuerpo),
       el('tfoot', {}, pie));
 
-    const replicas = Math.max(0, ...filas.flatMap((f) => Object.values(f.heuristicas).map((r) => r.replicas)));
+    const parciales = HEURISTICAS.filter((m) => filas.some((f) => (f.heuristicas[m.clave]?.replicas ?? previstas) < previstas));
+    const sinCorrer = HEURISTICAS.filter((m) => !filas.some((f) => f.heuristicas[m.clave]));
+    const avance = [
+      parciales.length ? `${parciales.map((m) => m.titulo).join(' y ')} ${parciales.length === 1 ? 'tiene' : 'tienen'} aquí menos réplicas que las previstas (marca <strong>r/${previstas}</strong>): el lote sigue corriendo en el clúster y los promedios usan las que hay.` : '',
+      sinCorrer.length ? `${sinCorrer.map((m) => m.titulo).join(' y ')} todavía no ${sinCorrer.length === 1 ? 'tiene' : 'tienen'} réplicas con este n (—).` : '',
+    ].filter(Boolean).join(' ');
     tarjeta.replaceChildren(
       el('h3', { class: 'tarjeta__titulo', id: 'rend-comp-titulo' },
         `Comparación por instancia · ${textoGrupo}`, p.h === 'todos' ? null : el('span', { class: 'rend-comp__minuscula' }, ` · h = ${fmt(p.h)}`)),
@@ -242,11 +258,11 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
         html: `Leído de la hoja Resultados de <code>${resultados.fuente?.excel ?? 'gurobi_resultados.xlsx'}</code>${resultados.fuente?.modo === 'formulas'
           ? ' (el archivo no guarda el resultado de sus fórmulas hasta que se guarda en Excel, así que BKS, GAP y promedios se calculan con esas mismas fórmulas desde sus hojas)'
           : ''}. `
-          + 'La <strong>BKS</strong> es la mejor solución conocida de la instancia: la menor entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas. '
+          + 'La <strong>BKS</strong> es la mejor solución conocida de la instancia: la menor entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas de Erdoğan et al. (2012) y los 2 ALNS de Hornstra et al. (2020). '
           + 'En Gurobi (límite de 3 600 s), <strong>ópt.</strong> es óptimo probado y <strong>c.s.</strong> la cota superior al llegar al límite; '
           + 'el <strong>GAP</strong> es (cota superior − cota inferior) / cota superior y el <strong>GAP sol. entera</strong>, (cota superior − BKS) / BKS. '
-          + `En las heurísticas, con ${replicas || 10} réplicas cada una, el tiempo es el promedio de las réplicas y el porcentaje, cuánto queda el costo sobre la BKS. `
-          + 'En negrita, los valores que alcanzan la BKS; clic en un valor para abrir esa solución.',
+          + `En las heurísticas, con ${previstas} réplicas cada una, el tiempo es el promedio de las réplicas y el porcentaje, cuánto queda el costo sobre la BKS; ALNS corre siempre 3 600 s, porque su único criterio de parada es la hora. `
+          + `${avance ? `${avance} ` : ''}En negrita, los valores que alcanzan la BKS; clic en un valor para abrir esa solución.`,
       }),
       controles,
       el('div', { class: 'tabla-desplazable' }, tabla));
