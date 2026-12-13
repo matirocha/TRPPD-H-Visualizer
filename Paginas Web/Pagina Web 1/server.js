@@ -1,13 +1,16 @@
 // Servidor del visualizador TRPPD-H3.
 //
-//   GET /api/salidas           lista de soluciones encontradas en Outputs
+//   GET /api/conjuntos         conjuntos de resultados que se pueden elegir (lib/conjuntos.js)
+//   GET /api/salidas           lista de soluciones del conjunto (?conjunto=<clave>; sin él, el primero)
 //   GET /api/salidas/<archivo> contenido de una solución (p. ej. gurobi/base/vigo_n5_id1_h0.5.json)
-//   GET /api/resultados        resultados por instancia de Outputs/resumenes/gurobi_resultados.xlsx
+//   GET /api/resultados        resultados por instancia del Excel del conjunto (?conjunto=<clave>),
+//                              p. ej. Outputs/resumenes/gurobi_resultados.xlsx
 //
 // Los cambios en Outputs se ven al recargar la página.
 // Uso: npm start  (PORT y OUTPUTS_DIR son opcionales)
 import express from 'express';
 import path from 'node:path';
+import { CONJUNTOS, conjuntoDe, publico } from './lib/conjuntos.js';
 import { OUTPUTS, RAIZ, VENDOR, listarSalidas, resolverSalida } from './lib/salidas.js';
 import { calcularResultados } from './lib/resultados.js';
 
@@ -15,17 +18,30 @@ const PUERTO = Number(process.env.PORT ?? 3000);
 const app = express();
 app.disable('x-powered-by');
 
-app.get('/api/salidas', async (_req, res, next) => {
+/** Conjunto pedido en ?conjunto=; si no existe, responde 404 y devuelve null. */
+function conjuntoPedido(req, res) {
+  const conjunto = conjuntoDe(typeof req.query.conjunto === 'string' ? req.query.conjunto : null);
+  if (!conjunto) res.status(404).json({ error: `No existe el conjunto de resultados «${req.query.conjunto}»` });
+  return conjunto;
+}
+
+app.get('/api/conjuntos', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ conjuntos: CONJUNTOS.map(publico) });
+});
+
+app.get('/api/salidas', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store').json({ salidas: await listarSalidas() });
+    const conjunto = conjuntoPedido(req, res);
+    if (conjunto) res.set('Cache-Control', 'no-store').json({ salidas: await listarSalidas(OUTPUTS, conjunto) });
   } catch (error) {
     next(error);
   }
 });
 
-app.get('/api/resultados', async (_req, res, next) => {
+app.get('/api/resultados', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store').json(await calcularResultados());
+    const conjunto = conjuntoPedido(req, res);
+    if (conjunto) res.set('Cache-Control', 'no-store').json(await calcularResultados(null, OUTPUTS, conjunto));
   } catch (error) {
     next(error);
   }
@@ -52,4 +68,5 @@ app.use((error, _req, res, _next) => {
 app.listen(PUERTO, () => {
   console.log(`Visualizador TRPPD-H3 en http://localhost:${PUERTO}`);
   console.log(`Leyendo soluciones de ${OUTPUTS}`);
+  console.log(`Conjuntos de resultados: ${CONJUNTOS.map((c) => c.clave).join(', ')}`);
 });

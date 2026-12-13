@@ -654,13 +654,13 @@ def alns(instancia, evaluacion, semilla, limite_tiempo=None, iteraciones_max=Non
             if B.plazo is not None and ahora >= B.plazo:
                 B.agotado = True
                 break
-            # Temperatura: de T0 a TEMPERATURA_FINAL·T0, geométrica en las iteraciones o en el tiempo
+            # Temperatura: de T0 a TEMPERATURA_FINAL·T0, geométrica en las iteraciones o en el tiempo;
+            # con los dos topes, según el que esté más cerca de cumplirse (el que va a detenerlo)
+            avance = 0.0
             if iteraciones_max is not None:
                 avance = iteraciones / max(1, iteraciones_max - 1)
-            elif B.plazo is not None:
-                avance = (ahora - fin_inicial) / max(1e-9, B.plazo - fin_inicial)
-            else:
-                avance = 0.0
+            if B.plazo is not None:
+                avance = max(avance, (ahora - fin_inicial) / max(1e-9, B.plazo - fin_inicial))
             T = T0 * TEMPERATURA_FINAL ** min(1.0, avance)
 
             d, r = B.ruleta(pesos_d), B.ruleta(pesos_r)

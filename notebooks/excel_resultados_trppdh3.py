@@ -202,14 +202,15 @@ def archivos_replicas():
                   if re.fullmatch(r"heuristicas_replicas(_\d+)?\.csv", p.name))
 
 
-def leer_excel_replicas():
+def leer_excel_replicas(archivos=None):
     """Filas (con las claves del CSV) de los Excel de lote_heuristicas_trppdh3.py y de
-    lote_alns_trppdh3.py (mismos encabezados, más Costo solución inicial en el de ALNS)."""
+    lote_alns_trppdh3.py (mismos encabezados, más Costo solución inicial en el de ALNS).
+    archivos: los Excel a leer; por omisión, todos los de CARPETA_EXCEL_REPLICAS."""
     from lote_alns_trppdh3 import COLUMNAS as COLUMNAS_ALNS
     from lote_heuristicas_trppdh3 import COLUMNAS, HOJA_REPLICAS
     claves = {encabezado: clave for clave, encabezado, _, _ in COLUMNAS + COLUMNAS_ALNS}
     filas = []
-    for archivo in sorted(CARPETA_EXCEL_REPLICAS.rglob("*.xlsx")):
+    for archivo in sorted(CARPETA_EXCEL_REPLICAS.rglob("*.xlsx")) if archivos is None else archivos:
         if archivo.name.startswith("~$") or archivo.stem.endswith("_tmp"):
             continue   # archivo de bloqueo de Excel o copia a medio escribir
         wb = load_workbook(archivo, read_only=True)
@@ -223,18 +224,20 @@ def leer_excel_replicas():
     return filas
 
 
-def leer_replicas():
+def leer_replicas(leidas=None):
     """Réplicas de los CSV (Node, n ≤ 60) y de los Excel de lote_heuristicas_trppdh3.py; si una
-    réplica (instancia, algoritmo, número) aparece dos veces, vale la primera."""
+    réplica (instancia, algoritmo, número) aparece dos veces, vale la primera.
+    leidas: filas ya leídas (con las claves del CSV) en lugar de esos archivos."""
     nombres = {clave: nombre for clave, nombre, _ in ALGORITMOS}
     orden_alg = [a[0] for a in ALGORITMOS]
     filas, vistas = [], set()
-    leidas = []
-    for archivo in archivos_replicas():
-        with archivo.open(encoding="utf-8") as f:
-            leidas.extend(csv.DictReader(f))
-    if CARPETA_EXCEL_REPLICAS.is_dir():
-        leidas.extend(leer_excel_replicas())
+    if leidas is None:
+        leidas = []
+        for archivo in archivos_replicas():
+            with archivo.open(encoding="utf-8") as f:
+                leidas.extend(csv.DictReader(f))
+        if CARPETA_EXCEL_REPLICAS.is_dir():
+            leidas.extend(leer_excel_replicas())
     for r in leidas:
         clave_rep = (r["instancia"], r["algoritmo"], int(r["replica"]))
         if clave_rep in vistas:
@@ -509,13 +512,16 @@ def hoja_detalle(ws, gurobi, instancias, ultima_res):
     return r
 
 
-def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ultima_rep):
+def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ultima_rep,
+                 titulo=None, lectura=None):
+    """titulo y lectura (lista de párrafos) reemplazan a los de estos resultados, para armar el
+    mismo Excel con otras réplicas (excel_resultados_g_mh.py)."""
     cg, ch = columnas_resultados()
     n_erdogan = sum(f["clave"] not in ALNS for f in replicas)
     n_alns = len(replicas) - n_erdogan
     alns = (f" · 2 ALNS de Hornstra et al. (2020): {n_alns} réplicas (en curso, ver la columna Réplicas)"
             if n_alns else "")
-    celda(ws, 1, 1, "TRPPD-H3 · Gurobi 11.0.0, 1 hilo y 3 600 s por modelo (N = 5: corrida previa, ver "
+    celda(ws, 1, 1, titulo or "TRPPD-H3 · Gurobi 11.0.0, 1 hilo y 3 600 s por modelo (N = 5: corrida previa, ver "
                     f"Definiciones) · {n_gurobi} instancias × 4 variantes = {n_det - 1} corridas · 5 heurísticas de "
                     f"Erdoğan × {N_REPLICAS} réplicas en {n_inst} instancias ({n_erdogan} corridas){alns}", TITULO)
     celda(ws, 2, 1, "Promedios sobre las instancias de cada N: con N ≤ 60, ID 1 a 10 × h 0,1 / 0,5 / 1 (30); "
@@ -527,6 +533,7 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ulti
                     ("GAP sol. entera prom.", 11, PCT), ("Nodos prom.", 12, ENTERO),
                     ("Alcanza la BKS (veces)", 10, ENTERO), ("Mejor cota (veces)", 10, ENTERO)]
     por_heur = [("GAP prom.", 10, PCT), ("GAP mejor costo prom.", 11, PCT), ("Tiempo prom. (s)", 11, SEG),
+                ("Tiempo prom. mejor solución (s)", 12, SEG),
                 ("Tiempo prom. iteraciones (s)", 12, SEG_IT), ("Alcanza la BKS (veces)", 10, ENTERO),
                 ("Réplicas", 9, ENTERO)]
     rep = lambda col: f"{REP}${col}$2:${col}${ultima_rep}"
@@ -565,14 +572,18 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ulti
                 celda(ws, r, inicio + k, v, formato=fmt)
         for (clave, nombre_alg, _), inicio in zip(ALGORITMOS, inicios[5:]):
             col = ch[clave]
+            de_alg = f'{rep("A")},$A{r},{rep("C")},$B{r},{rep("F")},"{nombre_alg}"'
             formulas = [
                 f'=IFERROR(AVERAGEIFS({res(col["gap_promedio"])},{filtro}),"")',
                 f'=IFERROR(AVERAGEIFS({res(col["gap_mejor"])},{filtro}),"")',
                 f'=IFERROR(AVERAGEIFS({res(col["tiempo"])},{filtro}),"")',
+                # Promedio de «Tiempo a la mejor (s)» (columna R) en todas las réplicas de ese N; 2 fases
+                # no busca después de su solución, así que su tiempo a la mejor es su tiempo total (—)
+                (f'=IFERROR(AVERAGEIFS({rep("R")},{de_alg}),"")' if clave != "dos_fases" else "—"),
                 (f'=IFERROR(AVERAGEIFS({res(col["tiempo_iteracion"])},{filtro}),"")'
                  if clave != "dos_fases" else "—"),
                 f'=COUNTIFS({filtro},{res(col["gap_mejor"])},"<={TOL}")',
-                f'=COUNTIFS({rep("A")},$A{r},{rep("C")},$B{r},{rep("F")},"{nombre_alg}")',
+                f'=COUNTIFS({de_alg})',
             ]
             for k, (v, (_, _, fmt)) in enumerate(zip(formulas, por_heur)):
                 celda(ws, r, inicio + k, v, formato=fmt,
@@ -585,7 +596,7 @@ def hoja_resumen(ws, grupos, con_gurobi, n_inst, n_gurobi, n_det, replicas, ulti
     celda(ws, r, 1, "Lectura", NEGRITA)
     sin_gurobi = sorted(n for g in grupos if g not in con_gurobi for n in [g[1]])
     extra = (LECTURA_GRANDES if sin_gurobi else []) + (LECTURA_ALNS if n_alns else [])
-    for texto in LECTURA + extra:
+    for texto in (LECTURA + extra if lectura is None else lectura):
         r += 1
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=inicios[-1] + len(por_heur) - 1)
         celda(ws, r, 1, texto, alineacion=Alignment(wrap_text=True, vertical="top"))
@@ -695,7 +706,14 @@ def hoja_definiciones(ws, gurobi, replicas, faltan):
         ("GAP Mejor Costo", "(Mejor Costo − BKS) / BKS."),
         ("Tiempo Promedio (s)", "Tiempo total de la corrida (solución inicial + búsqueda), promedio de sus "
                                 "réplicas. ALNS usa siempre la hora completa; para comparar su rapidez sirve "
-                                f"Tiempo a la mejor (hoja {HOJA_REP})."),
+                                f"Tiempo a la mejor (hoja {HOJA_REP}) o, en Resumen, Tiempo prom. mejor "
+                                "solución (s)."),
+        ("Tiempo prom. mejor solución (s)", f"Hoja Resumen: promedio de Tiempo a la mejor (s) de la hoja {HOJA_REP} "
+                                            "en todas las réplicas del algoritmo con ese banco y N, es decir, "
+                                            "cuántos segundos tardó en promedio en encontrar la solución que "
+                                            "entregó. Después de ese momento la réplica siguió buscando sin "
+                                            "mejorarla (ALNS, hasta completar la hora). 2 fases no busca después "
+                                            "de su solución: su tiempo a la mejor es su tiempo total (—)."),
         ("Réplicas", "Hoja Resultados: réplicas del algoritmo en la instancia (10 previstas). Hoja Resumen: "
                      "réplicas en todas las instancias de ese N (10 × instancias); si son menos, el algoritmo "
                      "no ha terminado y sus promedios usan solo las instancias que tienen réplicas."),

@@ -8,6 +8,7 @@
 // Excel de resúmenes: Gurobi y las réplicas de las heurísticas).
 import { crearComparacion } from './comparacion.js';
 import { tablaComparativa } from './comparativa.js';
+import { textoConjunto } from './conjunto.js';
 import { VARIANTES, claveVariante, fmt } from './util.js';
 
 const METRICAS = {
@@ -34,7 +35,10 @@ const METRICAS = {
   // La desviación del manifest respecto de la mejor solución conocida es, en Gurobi, el GAP sol. entera
   desviacion: {
     texto: 'GAP sol. entera', unidad: ' %', decimales: 2, escala: 100, relativo: 'puntos',
-    ayuda: '(Cota superior − BKS) / BKS, con BKS la mejor solución conocida: la menor entre las 4 variantes, las 5 heurísticas de Erdoğan y los 2 ALNS. 0 % es que la alcanza.',
+    // De qué métodos sale la BKS depende del conjunto de resultados
+    get ayuda() {
+      return `(Cota superior − BKS) / BKS, con BKS la mejor solución conocida: la menor entre las 4 variantes y ${textoConjunto('bks', 'las 5 heurísticas de Erdoğan y los 2 ALNS')}. 0 % es que la alcanza.`;
+    },
   },
 };
 

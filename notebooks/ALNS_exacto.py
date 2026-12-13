@@ -40,7 +40,8 @@ manipulación):
     heurísticas de Erdoğan de este proyecto).
   - Parada: el paper usa 25 000 iteraciones; aquí, por defecto, LIMITE_TIEMPO segundos por
     réplica (ITERACIONES_MAX = None). La temperatura baja de forma geométrica según el tiempo
-    transcurrido (o según las iteraciones si se fija ITERACIONES_MAX), de T0 a 0,2 % de T0.
+    transcurrido (o según las iteraciones si se fija ITERACIONES_MAX; con los dos topes, según el
+    que esté más cerca de cumplirse), de T0 a 0,2 % de T0.
   - Parámetros de la Sección 6.1 del paper: q al azar entre 10 % y 35 % de n, p = 3, pesos
     iniciales 100, σ = (11, 3, 4) sumados al peso del par de operadores usado, reinicio de pesos
     cada 100 iteraciones, T0 tal que una solución 5 % peor que la inicial se acepta con
@@ -657,13 +658,13 @@ def alns(instancia, evaluacion, semilla, limite_tiempo=None, iteraciones_max=Non
             if B.plazo is not None and ahora >= B.plazo:
                 B.agotado = True
                 break
-            # Temperatura: de T0 a TEMPERATURA_FINAL·T0, geométrica en las iteraciones o en el tiempo
+            # Temperatura: de T0 a TEMPERATURA_FINAL·T0, geométrica en las iteraciones o en el tiempo;
+            # con los dos topes, según el que esté más cerca de cumplirse (el que va a detenerlo)
+            avance = 0.0
             if iteraciones_max is not None:
                 avance = iteraciones / max(1, iteraciones_max - 1)
-            elif B.plazo is not None:
-                avance = (ahora - fin_inicial) / max(1e-9, B.plazo - fin_inicial)
-            else:
-                avance = 0.0
+            if B.plazo is not None:
+                avance = max(avance, (ahora - fin_inicial) / max(1e-9, B.plazo - fin_inicial))
             T = T0 * TEMPERATURA_FINAL ** min(1.0, avance)
 
             d, r = B.ruleta(pesos_d), B.ruleta(pesos_r)

@@ -100,6 +100,7 @@
           <p class="seccion__numero">02 · Rendimiento</p>
           <h2 class="seccion__titulo" id="rendimiento-titulo">Cuánto tarda cada variante del modelo</h2>
           <p class="seccion__entrada">Las restricciones (20)–(23) explicitan las cargas al salir y al volver al depósito y las transiciones de cada política; las (24)–(29) agregan la desigualdad válida de latencia. Ninguna cambia el óptimo, pero sí cuánto tarda Gurobi en encontrarlo. Con los interruptores del selector se activan por separado o juntas.</p>
+          <div class="conjunto-control" data-conjunto-control hidden></div>
         </header>
       </div>
       <div id="rendimiento-escena"></div>
@@ -111,7 +112,8 @@
         <header class="seccion__cabecera" data-revelar>
           <p class="seccion__numero">03 · Heurísticas</p>
           <h2 class="seccion__titulo" id="heuristicas-titulo">Las heurísticas de Erdoğan et al. y el ALNS, con latencia</h2>
-          <p class="seccion__entrada">Erdoğan et al. (2012) resuelven el TSPPD-H con una solución inicial de dos fases y tres metaheurísticas. Aquí se adaptan al TRPPD-H<sub>3</sub>: con la ruta fija, la mejor política de cada cliente se sigue obteniendo con su programación dinámica, pero cada operación pesa por el número de clientes que retrasa. ILS e ITS se corren con la evaluación exacta de los vecinos y con la heurística lineal, para ver cuánto tiempo ahorra y cuánta calidad cuesta. Se suma el ALNS de Hornstra et al. (2020), con las mismas dos evaluaciones y una hora por réplica.</p>
+          <p class="seccion__entrada">Erdoğan et al. (2012) resuelven el TSPPD-H con una solución inicial de dos fases y tres metaheurísticas. Aquí se adaptan al TRPPD-H<sub>3</sub>: con la ruta fija, la mejor política de cada cliente se sigue obteniendo con su programación dinámica, pero cada operación pesa por el número de clientes que retrasa. ILS e ITS se corren con la evaluación exacta de los vecinos y con la heurística lineal, para ver cuánto tiempo ahorra y cuánta calidad cuesta. <span data-conjunto-texto="heuristicas">Se suma el ALNS de Hornstra et al. (2020), con las mismas dos evaluaciones y una hora por réplica.</span></p>
+          <div class="conjunto-control" data-conjunto-control hidden></div>
         </header>
       </div>
       <div id="heuristicas-escena"></div>

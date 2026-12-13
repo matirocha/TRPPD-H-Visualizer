@@ -2,7 +2,13 @@
 
 Salidas de los modelos y algoritmos aplicados al TRPPD-H₃. El visualizador web
 (`Paginas Web/Pagina Web 1`) lee todo JSON de esta carpeta con formato
-`trppdh3-salida/1`.
+`trppdh3-salida/1`, separado en conjuntos de resultados que se eligen en la página
+(`Paginas Web/Pagina Web 1/lib/conjuntos.js`):
+
+| Conjunto | Soluciones | Excel |
+|---|---|---|
+| Resultados anteriores | todo menos `metaheuristicas_600s_1000it/` | `resumenes/gurobi_resultados.xlsx` |
+| 600 s o 1000 iteraciones | `gurobi/`, `enumeracion/`, `erdogan/dos_fases/` y `metaheuristicas_600s_1000it/` | `metaheuristicas_600s_1000it/Resultados_G_MH.xlsx` |
 
 ```
 Outputs/
@@ -17,6 +23,11 @@ Outputs/
   alns/             ALNS de Hornstra et al. (2020), mejor réplica por instancia
     alns_exacto/ alns_heuristico/   (notebooks/salidas_alns_trppdh3.py)
   enumeracion/      enumeración exhaustiva, n = 5 (generada con un script anterior)
+  metaheuristicas_600s_1000it/   ILS, ITS y ALNS con parada en 600 s o 1000 iteraciones por
+                    réplica (corrida del 8 al 12-12-2026); ver su README.md
+    ils_exacto/ ils_heuristico/ its_exacto/ its_heuristico/ alns_exacto/ alns_heuristico/
+    metaheuristicas_600s_1000it.xlsx   Excel original de la corrida (sin cambios)
+    Resultados_G_MH.xlsx               Gurobi + estas metaheurísticas (notebooks/excel_resultados_g_mh.py)
   <algoritmo>/      cualquier algoritmo futuro
   resumenes/        gurobi_resultados.xlsx (corridas por lote), heuristicas_erdogan.csv
                     y CSV de corridas anteriores
@@ -101,7 +112,8 @@ python excel_resultados_trppdh3.py   # reescribe resumenes/gurobi_resultados.xls
 El Excel calcula con fórmulas el BKS (mejor Σ D_i entre Gurobi, las 5 heurísticas y los 2
 ALNS), su origen, el GAP sol. entera = (cota superior − BKS) / BKS y, por heurística, costo
 promedio, mejor costo, sus GAP al BKS, tiempo promedio, tiempo promedio por iteración y
-réplicas hechas. Además del CSV, lee los Excel del clúster que estén en
+réplicas hechas. La hoja Resumen agrega, por N, el tiempo promedio en que se encontró la
+mejor solución (promedio de «Tiempo a la mejor (s)» de las réplicas). Además del CSV, lee los Excel del clúster que estén en
 `resumenes/heuristicas/`: `heuristicas_erdogan.xlsx` (heurísticas, n = 80 a 200) y
 `heuristicas_alns.xlsx` (ALNS de Hornstra et al., 2020; por ahora parcial: n = 5 a 50
 completo y algunas réplicas de n = 60 y 80). Con ese mismo Excel,

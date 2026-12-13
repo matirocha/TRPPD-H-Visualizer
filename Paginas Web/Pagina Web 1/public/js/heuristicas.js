@@ -6,6 +6,7 @@
 // corrida por instancia: la variante con menor Σ D y, entre ellas, la más rápida. Las
 // fórmulas de las tarjetas de método (index.html) se dibujan con KaTeX al crear la sección.
 import { crearComparacion, mismoGrupo, segundos } from './comparacion.js';
+import { conjuntoActual, textoConjunto } from './conjunto.js';
 import { $$, fmt } from './util.js';
 
 const pct = (x, d = 3) => (x == null ? '—' : `${fmt(x * 100, d)} %`);
@@ -13,7 +14,10 @@ const pct = (x, d = 3) => (x == null ? '—' : `${fmt(x * 100, d)} %`);
 const METRICAS = {
   segundos: {
     texto: 'Tiempo', unidad: ' s', log: true, formato: segundos,
-    ayuda: 'Runtime de Gurobi; en las heurísticas, desde leer la instancia hasta la solución, con el TSP incluido. ALNS corre siempre la hora completa (su criterio de parada). Escala logarítmica.',
+    // El criterio de parada depende del conjunto de resultados
+    get ayuda() {
+      return `Runtime de Gurobi; en las heurísticas, desde leer la instancia hasta la solución, con el TSP incluido. ${textoConjunto('parada', 'ALNS corre siempre la hora completa (su criterio de parada).')} Escala logarítmica.`;
+    },
   },
   objetivo: {
     texto: 'Función objetivo', unidad: '', decimales: 2,
@@ -56,8 +60,11 @@ export function serieDe(s) {
 }
 
 // ALNS no termina al encontrar su mejor solución: sigue hasta la hora. Para decir cuándo llega
-// al mejor Σ D se usa el instante en que lo encontró.
-const llegada = (s) => (esAlns(s) ? s.segundosMejor ?? s.segundos : s.segundos);
+// al mejor Σ D se usa el instante en que lo encontró. Con un tope de tiempo o iteraciones
+// (conjunto con alMejor) ILS e ITS también siguen buscando, y se hace lo mismo.
+const alMejor = (s) => esAlns(s)
+  || (conjuntoActual()?.alMejor === true && esHeuristica(s) && s.algoritmo.clave !== 'dos_fases');
+const llegada = (s) => (alMejor(s) ? s.segundosMejor ?? s.segundos : s.segundos);
 
 /**
  * Menor Σ D; a igual Σ D, la que probó optimalidad y después la más rápida (para Gurobi,
@@ -84,8 +91,8 @@ function nota(filas) {
   const gurobi = conSolucion.find((d) => d.v.clave === 'gurobi')?.s;
   const partes = [];
   if (llegan.length) {
-    const conAlns = llegan.some((d) => esAlns(d.s));
-    partes.push(`${lista(llegan.map((d) => d.v.nombre))} ${llegan.length === 1 ? 'llega' : 'llegan'} al mejor Σ D<sub>i</sub> conocido, ${fmt(mejor)}, en ${segundos(Math.max(...llegan.map((d) => llegada(d.s))))} s o menos${conAlns ? ' (en ALNS cuenta cuándo lo encuentra: después sigue buscando hasta los 3 600 s)' : ''}.`);
+    const conAlMejor = llegan.some((d) => alMejor(d.s));
+    partes.push(`${lista(llegan.map((d) => d.v.nombre))} ${llegan.length === 1 ? 'llega' : 'llegan'} al mejor Σ D<sub>i</sub> conocido, ${fmt(mejor)}, en ${segundos(Math.max(...llegan.map((d) => llegada(d.s))))} s o menos${conAlMejor ? ` (${textoConjunto('alMejor', 'en ALNS cuenta cuándo lo encuentra: después sigue buscando hasta los 3 600 s')})` : ''}.`);
   }
   if (faltan.length) {
     // Los que quedan a la misma distancia se nombran juntos
@@ -109,9 +116,9 @@ function nota(filas) {
 
 function tooltip(s, v) {
   const variante = v.clave === 'gurobi' ? ` (${s.algoritmo.nombre.split(' · ')[1] ?? s.algoritmo.nombre})` : '';
-  const alMejor = esAlns(s) && s.segundosMejor != null ? ` · encuentra su mejor a los ${segundos(s.segundosMejor)} s` : '';
+  const cuando = alMejor(s) && s.segundosMejor != null ? ` · encuentra su mejor a los ${segundos(s.segundosMejor)} s` : '';
   return `<strong>${v.etiqueta}</strong>${variante} · ${s.instancia.nombre}<br>`
-    + `Tiempo ${segundos(s.segundos)} s${alMejor}<br>`
+    + `Tiempo ${segundos(s.segundos)} s${cuando}<br>`
     + `Σ D<sub>i</sub> = ${fmt(s.objetivo)} · desviación ${pct(s.desviacion)}<br>`
     + `GAP ${pct(s.gap)} · GAP relajación lineal ${pct(s.gapEntera, 2)}`;
 }

@@ -3,10 +3,11 @@
 // Barra superior: un botón con la solución actual abre un panel flotante.
 // Sección Instancia: el mismo panel, fijo en la página.
 // El panel abre con tres datos grandes (ID de instancia, n y la función
-// objetivo Σ D) y debajo una fila de botones por dimensión (ID, banco, n, h,
-// algoritmo). Si una combinación no existe en Outputs se elige la más parecida
+// objetivo Σ D) y debajo una fila de botones por dimensión (conjunto de
+// resultados, si hay más de uno, ID, banco, n, h, algoritmo). Si una combinación no existe en Outputs se elige la más parecida
 // y su botón se ve atenuado. Para el modelo de Gurobi, dos interruptores
 // agregan las restricciones (20)-(23) y (24)-(29) a (1)-(19).
+import { conjuntoActual, conjuntos } from './conjunto.js';
 import { VARIANTES, claveVariante, el, fmt } from './util.js';
 
 const DIMENSIONES = [
@@ -63,8 +64,10 @@ let contador = 0;
 /**
  * barra: contenedor del botón en la barra superior; enLinea: contenedor del panel fijo.
  * alElegir(archivo) se llama al elegir una solución; luego main.js llama pintar().
+ * elegirConjunto(clave): con más de un conjunto de resultados (conjunto.js), la primera fila del
+ * panel los ofrece y lo llama al elegir otro.
  */
-export function crearSelector({ barra, enLinea, alElegir }) {
+export function crearSelector({ barra, enLinea, alElegir, elegirConjunto = null }) {
   const uid = ++contador;
   let manifest = [];
   let actual = null;
@@ -181,6 +184,26 @@ export function crearSelector({ barra, enLinea, alElegir }) {
           s.estado ? el('span', { class: 'selector-dato__estado' }, ESTADOS[s.estado] ?? s.estado.toLowerCase()) : null)));
   }
 
+  /** Fila de los conjuntos de resultados: anteriores o la corrida con 600 s o 1000 iteraciones. */
+  function filaConjuntos(flotante) {
+    if (!elegirConjunto || conjuntos().length < 2) return null;
+    const id = `selector-${uid}-${flotante ? 'f' : 'l'}-conjunto`;
+    const elegido = conjuntoActual();
+    return el('div', { class: 'selector-fila selector-fila--conjunto', role: 'group', 'aria-labelledby': id },
+      el('div', { class: 'selector-fila__rotulo', id },
+        el('span', { class: 'selector-fila__etiqueta' }, 'Resultados'),
+        el('span', { class: 'selector-fila__ayuda' }, 'Qué corrida se muestra')),
+      el('div', { class: 'selector-fila__opciones' },
+        conjuntos().map((c) => el('button', {
+          type: 'button',
+          class: 'selector-opcion',
+          'aria-pressed': String(c === elegido),
+          dataset: { dim: 'conjunto', valor: c.clave },
+          title: `${c.nombre}: ${c.detalle}`,
+          onclick: () => c !== elegido && elegirConjunto(c.clave),
+        }, c.corto))));
+  }
+
   function panel(flotante) {
     const s = manifest.find((x) => x.archivo === actual);
     if (!s) return [];
@@ -210,7 +233,7 @@ export function crearSelector({ barra, enLinea, alElegir }) {
         flotante ? el('button', { type: 'button', class: 'selector-cerrar', 'aria-label': 'Cerrar', title: 'Cerrar', onclick: () => cerrar(true) },
           el('span', { 'aria-hidden': 'true' }, '×')) : null),
       resumen(s, clave),
-      el('div', { class: 'selector-filas' }, filas),
+      el('div', { class: 'selector-filas' }, filaConjuntos(flotante), filas),
       el('p', { class: 'selector-panel__archivo' }, `Outputs/${actual}`, el('span', {}, `${manifest.length} soluciones`)),
     ];
   }
@@ -242,12 +265,16 @@ export function crearSelector({ barra, enLinea, alElegir }) {
     const i = s.instancia;
     const id = i.id ?? i.nombre;
     const h = i.h != null ? `, h ${fmt(i.h)}` : '';
-    boton.setAttribute('aria-label', `Solución: ID ${id}, n ${i.n}, Σ D ${sigma(s.objetivo)} (${s.algoritmo.nombre}${h}). Cambiar solución`);
-    boton.title = `${s.algoritmo.nombre}${h}`;
+    // Con más de un conjunto de resultados, el botón dice cuál se está mostrando
+    const conjunto = conjuntos().length > 1 ? conjuntoActual() : null;
+    const deConjunto = conjunto ? ` · ${conjunto.nombre}` : '';
+    boton.setAttribute('aria-label', `Solución: ID ${id}, n ${i.n}, Σ D ${sigma(s.objetivo)} (${s.algoritmo.nombre}${h}${deConjunto}). Cambiar solución`);
+    boton.title = `${s.algoritmo.nombre}${h}${deConjunto}`;
     const dato = (modificador, etiqueta, valor) => el('span', { class: `selector-boton__dato selector-boton__dato--${modificador}`, 'aria-hidden': 'true' },
       el('span', { class: 'selector-boton__etiqueta' }, etiqueta),
       el('span', { class: 'selector-boton__valor num' }, valor));
     boton.replaceChildren(
+      conjunto ? dato('conjunto', 'Resultados', conjunto.corto) : null,
       dato('id', 'ID', String(id)),
       dato('n', 'n', String(i.n)),
       dato('obj', 'Σ D', sigma(s.objetivo)),

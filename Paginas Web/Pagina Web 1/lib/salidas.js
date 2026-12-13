@@ -2,6 +2,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { enConjunto } from './conjuntos.js';
 
 export const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUTPUTS = path.resolve(process.env.OUTPUTS_DIR ?? path.join(RAIZ, '..', '..', 'Outputs'));
@@ -68,15 +69,20 @@ function resumir(archivo, d) {
   };
 }
 
-/** Resumen de cada JSON con formato trppdh3-salida/* dentro de dir (recursivo). */
-export async function listarSalidas(dir = OUTPUTS) {
+/**
+ * Resumen de cada JSON con formato trppdh3-salida/* dentro de dir (recursivo).
+ * conjunto (lib/conjuntos.js): solo las soluciones de ese conjunto de resultados; null = todas.
+ */
+export async function listarSalidas(dir = OUTPUTS, conjunto = null) {
   const salidas = [];
   try {
     for await (const absoluta of recorrer(dir)) {
+      const archivo = path.relative(dir, absoluta).split(path.sep).join('/');
+      if (conjunto && !enConjunto(conjunto, archivo)) continue;
       try {
         const datos = JSON.parse(await readFile(absoluta, 'utf8'));
         if (!String(datos.formato ?? '').startsWith(PREFIJO_FORMATO)) continue;
-        salidas.push(resumir(path.relative(dir, absoluta).split(path.sep).join('/'), datos));
+        salidas.push(resumir(archivo, datos));
       } catch {
         // JSON a medio escribir o ajeno al visualizador: se ignora
       }

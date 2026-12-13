@@ -3,10 +3,11 @@
 //
 // Cada sección es un módulo con crear(raiz, estado) -> { render(sim, salida), destruir() }.
 // render se llama cada vez que cambia la solución elegida, siempre después de destruir().
-import { cargarManifest, cargarResultados, cargarSalida } from './datos.js';
+import { cargarConjuntos, cargarManifest, cargarResultados, cargarSalida } from './datos.js';
+import { conjuntoActual, conjuntos, controlConjunto, fijarConjuntos, textoConjunto } from './conjunto.js';
 import { crearEstado } from './estado.js';
 import { PARAMETROS, PARAMETRO_INFO, normalizar, simular } from './modelo.js';
-import { $, $$, PARAM_HTML, avisar, el, fmt, movimientoReducido } from './util.js';
+import { $, $$, PARAM_HTML, avisar, claveVariante, el, fmt, movimientoReducido } from './util.js';
 import { crearSelector } from './selector.js';
 import * as intro from './intro.js';
 import * as mapa from './mapa.js';
@@ -142,6 +143,7 @@ function renderInstancia(sim, salida) {
     el('h3', { class: 'tarjeta__titulo' }, 'Origen y verificación'),
     el('dl', { class: 'datos-lista', style: { marginTop: 0 } },
       ...dato('Algoritmo', alg.nombre),
+      ...(conjuntos().length > 1 && conjuntoActual() ? dato('Resultados', conjuntoActual().nombre) : []),
       ...(S.estado ? dato('Estado', S.estado) : []),
       ...(S.gap != null ? dato('Gap', `${fmt(S.gap * 100, 2)} %`) : []),
       ...(S.cota != null && S.estado !== 'OPTIMAL' ? dato('Cota inferior', fmt(S.cota)) : []),
@@ -206,6 +208,10 @@ async function mostrar(archivo, { silencioso = false } = {}) {
   archivoActual = archivo;
   const url = new URL(location.href);
   url.searchParams.set('s', archivo);
+  // ?r=<conjunto> solo si no es el primero (el que se abre por omisión)
+  const conjunto = conjuntoActual();
+  if (conjunto && conjunto !== conjuntos()[0]) url.searchParams.set('r', conjunto.clave);
+  else url.searchParams.delete('r');
   history.replaceState(null, '', url);
 
   estado.set({ salida, sim, hover: null, avance: null });
@@ -225,6 +231,66 @@ async function mostrar(archivo, { silencioso = false } = {}) {
   ScrollTrigger.refresh();
   if (!silencioso) document.title = `${salida.instancia.nombre} · TRPPD-H₃`;
   return true;
+}
+
+// --- Conjunto de resultados -------------------------------------------------
+// Anteriores o la corrida con 600 s o 1000 iteraciones (lib/conjuntos.js): cada uno con sus
+// soluciones y su Excel. Se elige en el selector de soluciones y en Rendimiento y Heurísticas.
+
+let cambiandoConjunto = false;
+
+/** Controles y textos fijos de la página que dependen del conjunto. */
+function pintarConjunto() {
+  for (const nodo of $$('[data-conjunto-control]')) {
+    nodo.replaceChildren(...controlConjunto(elegirConjunto, { conDetalle: true }));
+    nodo.hidden = conjuntos().length < 2;
+  }
+  for (const nodo of $$('[data-conjunto-texto]')) {
+    nodo.dataset.porDefecto ??= nodo.textContent;   // el texto de index.html, para una página sin conjuntos
+    nodo.textContent = textoConjunto(nodo.dataset.conjuntoTexto, nodo.dataset.porDefecto);
+  }
+}
+
+/** La solución de lista más parecida a s: misma instancia, algoritmo y variante si existe. */
+function equivalente(s, lista) {
+  if (!s) return null;
+  const variante = (x) => claveVariante(x.algoritmo.variante) ?? '—';
+  const misma = lista.filter((x) => x.instancia.nombre === s.instancia.nombre);
+  return misma.find((x) => x.algoritmo.clave === s.algoritmo.clave && variante(x) === variante(s))
+    ?? misma.find((x) => x.algoritmo.clave === s.algoritmo.clave)
+    ?? misma.find((x) => x.archivo.startsWith('gurobi/base/'))
+    ?? misma[0]
+    ?? null;
+}
+
+async function elegirConjunto(clave) {
+  if (cambiandoConjunto || clave === conjuntoActual()?.clave) return;
+  cambiandoConjunto = true;
+  try {
+    let nuevo;
+    try {
+      nuevo = await cargarManifest(clave);
+    } catch (error) {
+      avisar(`No se pudieron leer las soluciones de ese conjunto (${error.message}).`, 'error');
+      return;
+    }
+    if (!nuevo.length) {
+      avisar('Ese conjunto de resultados no tiene soluciones en Outputs.', 'error');
+      return;
+    }
+    const anterior = manifest.find((s) => s.archivo === archivoActual);
+    fijarConjuntos(conjuntos(), clave);
+    manifest = nuevo;
+    resultados = await cargarResultados(clave);
+    pintarConjunto();
+    const destino = equivalente(anterior, manifest)
+      ?? manifest.find((s) => s.archivo === 'gurobi/base/vigo_n5_id1_h0.5.json')
+      ?? manifest[0];
+    await mostrar(destino.archivo, { silencioso: true });
+    avisar(`Mostrando ${conjuntoActual().nombre.toLowerCase()}.`);
+  } finally {
+    cambiandoConjunto = false;
+  }
 }
 
 // --- Navegación y animaciones generales ------------------------------------
@@ -274,20 +340,39 @@ function iniciarRevelado() {
 
 async function iniciar() {
   const aviso = $('#carga-inicial');
+  const url = new URL(location.href);
+  const pedido = url.searchParams.get('s');
+  const lista = await cargarConjuntos();
+  // Conjunto de ?r=; si no viene y ?s= es una solución de otro conjunto, el de esa solución
+  let conjunto = lista.find((c) => c.clave === url.searchParams.get('r')) ?? lista[0] ?? null;
   try {
-    manifest = await cargarManifest();
+    manifest = await cargarManifest(conjunto?.clave);
   } catch {
     manifest = [];
   }
+  if (pedido && !url.searchParams.has('r') && !manifest.some((s) => s.archivo === pedido)) {
+    for (const otro of lista.filter((c) => c !== conjunto)) {
+      const suyo = await cargarManifest(otro.clave).catch(() => []);
+      if (suyo.some((s) => s.archivo === pedido)) {
+        conjunto = otro;
+        manifest = suyo;
+        break;
+      }
+    }
+  }
+  fijarConjuntos(lista, conjunto?.clave);
   if (!manifest.length) {
     aviso.classList.add('carga-inicial--error');
     aviso.innerHTML = 'No se encontraron soluciones en <code>Outputs</code>.<br>Ejecuta <code>python modelo_trppdh3.py</code> desde <code>notebooks/</code> y recarga.';
     return;
   }
   // Después del manifest, que fija si la página corre con el servidor o en la versión estática
-  resultados = await cargarResultados();
+  resultados = await cargarResultados(conjunto?.clave);
+  pintarConjunto();
 
-  selector = crearSelector({ barra: $('#selector-barra'), enLinea: $('#selector'), alElegir: (archivo) => mostrar(archivo) });
+  selector = crearSelector({
+    barra: $('#selector-barra'), enLinea: $('#selector'), alElegir: (archivo) => mostrar(archivo), elegirConjunto,
+  });
 
   // Mapa, tiempo por cliente y carga comparten la escena: la carga tiene el reproductor
   // y los otros dos la siguen.
@@ -307,7 +392,6 @@ async function iniciar() {
     }),
   ];
 
-  const pedido = new URL(location.href).searchParams.get('s');
   const inicial = manifest.find((s) => s.archivo === pedido)
     ?? manifest.find((s) => s.archivo === 'gurobi/base/vigo_n5_id1_h0.5.json')
     ?? manifest[0];

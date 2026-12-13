@@ -8,6 +8,7 @@
 // Rótulos al final de cada línea (en pantallas anchas), leyenda arriba, tooltip por n, una franja
 // en el n de la tabla y, debajo, los mismos datos en una tabla.
 import { segundos } from './comparacion.js';
+import { textoConjunto } from './conjunto.js';
 import { el, fmt, mostrarTooltip, moverTooltip, movimientoReducido, ocultarTooltip, svg } from './util.js';
 
 const LIMITE_GUROBI = 3600;
@@ -93,7 +94,7 @@ export function graficoTiempos({ instancias, heuristicas, gurobiDe }) {
     const cantidades = [...new Set(st.grupos.map((g) => g.filas.length))];
     const porN = cantidades.length === 1 ? ` (${cantidades[0]} por n${h === 'todos' ? '' : `, con h = ${fmt(h)}`})` : h === 'todos' ? '' : ` con h = ${fmt(h)}`;
     bajada.innerHTML = `Tiempo promedio de las instancias de cada n${porN}; en las heurísticas, el promedio de sus réplicas. `
-      + `Gurobi va con la variante elegida en la tabla (${textoVariante.toLowerCase()}) y se detiene a los 3 600 s; ALNS usa siempre la hora completa, porque es su criterio de parada. `
+      + `Gurobi va con la variante elegida en la tabla (${textoVariante.toLowerCase()}) y se detiene a los 3 600 s. ${textoConjunto('parada', 'ALNS usa siempre la hora completa, porque es su criterio de parada.')} `
       + 'La escala vertical es logarítmica: cada línea de la grilla multiplica el tiempo por 10. '
       + 'Trazo continuo, evaluación exacta; discontinuo, heurística. La franja marca el n de la tabla.';
     leyenda.replaceChildren(...series.map((s) => el('li', {}, muestra(s),

@@ -1,5 +1,6 @@
 // Bajo el resumen de la sección Rendimiento, dos tarjetas con los resultados del Excel de
-// resúmenes (Outputs/resumenes/gurobi_resultados.xlsx, leído en lib/resultados.js):
+// resúmenes del conjunto de resultados elegido (Outputs/resumenes/gurobi_resultados.xlsx u otro
+// con las mismas hojas, leído en lib/resultados.js):
 //
 // 1. Comparación por instancia: una fila por instancia del n elegido, con la BKS (mejor solución
 //    conocida), Gurobi (tiempo, cota superior, GAP y GAP sol. entera de la variante elegida o la
@@ -9,6 +10,7 @@
 //    el pie da promedios y cuántas instancias alcanzan la BKS.
 // 2. Tiempo de ejecución según n (escalamiento.js), con la variante de Gurobi y el h de la tabla.
 import { segundos } from './comparacion.js';
+import { conjuntoActual, textoConjunto } from './conjunto.js';
 import { graficoTiempos } from './escalamiento.js';
 import { VARIANTES, el, fmt } from './util.js';
 
@@ -76,7 +78,7 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
       el('p', { class: 'rend-nota rend-nota--error' },
         el('span', { class: 'rend-nota__icono', 'aria-hidden': 'true' }, '!'),
         el('span', {},
-          'No se pudieron leer los resultados de ', el('code', {}, 'Outputs/resumenes/gurobi_resultados.xlsx'), '. ',
+          'No se pudieron leer los resultados de ', el('code', {}, conjuntoActual()?.excel ?? 'Outputs/resumenes/gurobi_resultados.xlsx'), '. ',
           resultados?.error ?? (resultados ? 'La hoja Resultados no tiene instancias.' : 'No llegó respuesta del servidor.'))));
   }
 
@@ -108,6 +110,7 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
     const filas = p.h === 'todos' ? todas : todas.filter((f) => f.h === p.h);
     const textoGrupo = `n = ${grupo.n} · banco ${grupo.banco}`;
     const textoGurobi = OPCIONES_GUROBI.find((o) => o.clave === p.variante)?.texto ?? '';
+    const textoBks = textoConjunto('bks', 'las 5 heurísticas de Erdoğan et al. (2012) y los 2 ALNS de Hornstra et al. (2020)');
     const conMejor = p.costo === 'mejor';
     const rehacer = (cambio) => (v) => {
       cambio(v);
@@ -226,7 +229,7 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
         el('tr', {},
           el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__fija rend-comp__id' }, 'ID'),
           el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__fija rend-comp__h' }, 'h'),
-          el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__bks', title: 'Mejor solución conocida: menor Σ Dᵢ entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas de Erdoğan y los 2 ALNS' }, 'BKS'),
+          el('th', { scope: 'col', rowspan: 2, class: 'rend-comp__bks', title: `Mejor solución conocida: menor Σ Dᵢ entre la cota superior de las 4 variantes de Gurobi y el mejor costo de ${textoBks}` }, 'BKS'),
           el('th', { scope: 'colgroup', colspan: 4, class: 'rend-comp__grupo rend-comp__inicio' },
             'Gurobi', el('span', { class: 'rend-comp__variante' }, textoGurobi)),
           HEURISTICAS.map((m) => el('th', { scope: 'colgroup', colspan: 2, class: 'rend-comp__grupo rend-comp__inicio' },
@@ -247,7 +250,7 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
     const parciales = HEURISTICAS.filter((m) => filas.some((f) => (f.heuristicas[m.clave]?.replicas ?? previstas) < previstas));
     const sinCorrer = HEURISTICAS.filter((m) => !filas.some((f) => f.heuristicas[m.clave]));
     const avance = [
-      parciales.length ? `${parciales.map((m) => m.titulo).join(' y ')} ${parciales.length === 1 ? 'tiene' : 'tienen'} aquí menos réplicas que las previstas (marca <strong>r/${previstas}</strong>): el lote sigue corriendo en el clúster y los promedios usan las que hay.` : '',
+      parciales.length ? `${parciales.map((m) => m.titulo).join(' y ')} ${parciales.length === 1 ? 'tiene' : 'tienen'} aquí menos réplicas que las previstas (marca <strong>r/${previstas}</strong>): ${textoConjunto('parciales', 'el lote sigue corriendo en el clúster y los promedios usan las que hay')}.` : '',
       sinCorrer.length ? `${sinCorrer.map((m) => m.titulo).join(' y ')} todavía no ${sinCorrer.length === 1 ? 'tiene' : 'tienen'} réplicas con este n (—).` : '',
     ].filter(Boolean).join(' ');
     tarjeta.replaceChildren(
@@ -258,10 +261,10 @@ export function tablaComparativa({ resultados, mostrada, actual, elegir, prefere
         html: `Leído de la hoja Resultados de <code>${resultados.fuente?.excel ?? 'gurobi_resultados.xlsx'}</code>${resultados.fuente?.modo === 'formulas'
           ? ' (el archivo no guarda el resultado de sus fórmulas hasta que se guarda en Excel, así que BKS, GAP y promedios se calculan con esas mismas fórmulas desde sus hojas)'
           : ''}. `
-          + 'La <strong>BKS</strong> es la mejor solución conocida de la instancia: la menor entre la cota superior de las 4 variantes de Gurobi y el mejor costo de las 5 heurísticas de Erdoğan et al. (2012) y los 2 ALNS de Hornstra et al. (2020). '
+          + `La <strong>BKS</strong> es la mejor solución conocida de la instancia: la menor entre la cota superior de las 4 variantes de Gurobi y el mejor costo de ${textoBks}. `
           + 'En Gurobi (límite de 3 600 s), <strong>ópt.</strong> es óptimo probado y <strong>c.s.</strong> la cota superior al llegar al límite; '
           + 'el <strong>GAP</strong> es (cota superior − cota inferior) / cota superior y el <strong>GAP sol. entera</strong>, (cota superior − BKS) / BKS. '
-          + `En las heurísticas, con ${previstas} réplicas cada una, el tiempo es el promedio de las réplicas y el porcentaje, cuánto queda el costo sobre la BKS; ALNS corre siempre 3 600 s, porque su único criterio de parada es la hora. `
+          + `En las heurísticas, con ${previstas} réplicas cada una, el tiempo es el promedio de las réplicas y el porcentaje, cuánto queda el costo sobre la BKS. ${textoConjunto('parada', 'ALNS corre siempre 3 600 s, porque su único criterio de parada es la hora.')} `
           + `${avance ? `${avance} ` : ''}En negrita, los valores que alcanzan la BKS; clic en un valor para abrir esa solución.`,
       }),
       controles,

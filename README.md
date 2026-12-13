@@ -37,6 +37,7 @@ TRPPD-H Visualizer/
 │   ├── ALNS_exacto.py        ALNS de Hornstra et al. (2020) con evaluación exacta (DP)
 │   ├── ALNS_heuristico.py    el mismo ALNS con la evaluación heurística
 │   ├── lote_alns_trppdh3.py  los 2 ALNS con réplicas, n = 5 a 200: lote_alns_trppdh3.py all|N
+│   ├── script_metaheuristicas.py  ILS, ITS y ALNS con parada en 10 min o 1000 iteraciones
 │   └── ejecutables/          N10.bat … N60.bat y all.bat (Battarra y Erdogan)
 ├── Instancias/               460 instancias JSON: n ∈ {5, …, 60} con h ∈ {0,1; 0,5; 1} y n ∈ {80, …, 200} con h = 20/n
 ├── Outputs/                  soluciones en formato trppdh3-salida/1 (ver Outputs/README.md)
@@ -292,6 +293,50 @@ o la réplica lo mejora). También sirve copiar la carpeta `alns/` que deja el
 lote. La página muestra los 2 ALNS en el selector, en la tabla por instancia
 (con una marca *r/10* donde faltan réplicas), en el gráfico de tiempo contra n
 y en la sección 03.
+
+## Las 6 metaheurísticas con el mismo criterio de parada
+
+`notebooks/script_metaheuristicas.py` corre ILS, ITS y ALNS, cada uno
+exacto y heurístico, sobre las mismas 340 instancias y con 10 réplicas. A todas
+las detiene lo que pase primero:
+
+- **10 minutos por réplica**, contando la solución inicial.
+- **1000 iteraciones del ciclo principal por réplica**:
+  - ILS: perturbación y búsqueda local.
+  - ITS: perturbación y búsqueda tabú de 14 pasos.
+  - ALNS: destruir y reparar.
+
+ILS e ITS parten de las dos soluciones de 2 fases y hacen 500 iteraciones
+desde cada una. El tiempo y las iteraciones que no use la primera pasan a la
+segunda. En ALNS, la temperatura baja según el tope que esté más cerca de
+cumplirse.
+
+```bash
+cd notebooks
+python script_metaheuristicas.py all        # n = 5, 10, ..., 60, 80, ..., 200
+python script_metaheuristicas.py 80         # solo n = 80 (también 80,100 o 80-120)
+python script_metaheuristicas.py 200 --alg ils_exacto,alns_exacto --replicas 3 --id 1
+python script_metaheuristicas.py 10 --id 1 --replicas 1 --tiempo 5 --iter 50   # prueba corta
+```
+
+Es un solo archivo autónomo: para llevarlo al clúster basta copiarlo con
+`Instancias/` al lado o una carpeta más arriba, y tener openpyxl. Lleva una
+copia exacta del núcleo de `ALNS_exacto.py` y de ILS e ITS de
+`lote_heuristicas_trppdh3.py`, así que con la misma semilla y los mismos topes
+da las mismas rutas que esos scripts.
+
+Escribe dos cosas junto al script, y el nombre lleva los topes:
+
+- `metaheuristicas_600s_1000it.xlsx`, con las hojas:
+  - Resumen, por banco y N.
+  - Resultados, una fila por instancia. La BKS es la mejor entre las 6.
+  - Réplicas, con las mismas columnas que `heuristicas_alns.xlsx`.
+  - Definiciones.
+- `metaheuristicas_600s_1000it/<algoritmo>/<instancia>.json`, con la mejor
+  réplica de cada metaheurística.
+
+Ese Excel no va en `Outputs/resumenes/heuristicas/`: el Excel general lee todo
+lo que hay ahí y lo mezclaría con las corridas de N_iter = 200 o de 1 hora.
 
 ## Visualizador web
 

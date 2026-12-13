@@ -352,6 +352,25 @@ code { font-family: var(--f-mono); font-size: 0.88em; background: var(--papel-2)
   .selector-boton__dato--n { display: none; }
 }
 
+/* --- Conjunto de resultados ------------------------------------------------
+   Anteriores o la corrida con 600 s o 1000 iteraciones: primera fila del
+   selector, dato del botón de la barra y control bajo la entrada de las
+   secciones Rendimiento y Heurísticas. */
+.selector-fila--conjunto .selector-opcion { font-family: var(--f-texto); font-size: 13.5px; }
+.selector-boton__dato--conjunto .selector-boton__valor { font-family: var(--f-texto); font-size: 13px; }
+@media (max-width: 640px) {
+  .selector-boton__dato--conjunto { display: none; }
+}
+.conjunto-control {
+  display: grid; gap: 10px; margin-top: 22px; padding: 14px 16px;
+  background: var(--superficie); border: 1px solid var(--regla-2); border-radius: 14px; box-shadow: var(--sombra-s);
+}
+.conjunto-control[hidden] { display: none; }
+.conjunto-control__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.conjunto-control__rotulo { font: 600 11.5px/1 var(--f-texto); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tinta-3); }
+.conjunto-control__detalle { font-size: 13.5px; line-height: 1.45; color: var(--tinta-2); text-wrap: pretty; }
+.conjunto-control__detalle strong { color: var(--tinta); font-weight: 600; }
+
 /* --- KPIs ----------------------------------------------------------------- */
 .kpis { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin-bottom: 28px; }
 .kpi {

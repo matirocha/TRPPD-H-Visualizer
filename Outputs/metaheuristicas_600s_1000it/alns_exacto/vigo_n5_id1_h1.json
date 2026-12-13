@@ -1,0 +1,211 @@
+{
+  "formato": "trppdh3-salida/1",
+  "generado": "2026-12-09T15:39:13",
+  "algoritmo": {
+    "clave": "alns_exacto",
+    "nombre": "ALNS exacto · Hornstra et al. (2020)",
+    "parametros": {
+      "familia": "hornstra",
+      "evaluacion": "exacta",
+      "metodo": "alns",
+      "semilla": 1,
+      "limite_tiempo": 600.0,
+      "iteraciones_max": 1000,
+      "q": [
+        1,
+        2
+      ],
+      "p": 3,
+      "peso_inicial": 100,
+      "sigma": [
+        11,
+        3,
+        4
+      ],
+      "reinicio_pesos": 100,
+      "temperatura_inicial": 62.32442576640322,
+      "temperatura_final": 0.12464885153280644,
+      "destruccion": [
+        "aleatoria",
+        "peor",
+        "peor_distancia",
+        "peor_manipulacion",
+        "relacionada",
+        "menor_cantidad"
+      ],
+      "reparacion": [
+        "aleatoria",
+        "mejor_insercion",
+        "mejor_insercion_perturbada"
+      ],
+      "busqueda_local": [
+        "reinsercion",
+        "intercambio",
+        "2-opt",
+        "or-opt"
+      ],
+      "parada": "600 s o 1000 iteraciones por réplica, lo que pase primero",
+      "motor": "Python 3.12.3 + NumPy 2.2.1"
+    }
+  },
+  "instancia": {
+    "nombre": "vigo_n5_id1_h1",
+    "origen": "e_vigo (Gendreau, Laporte y Vigo, 1999) con la regla (79) de Battarra et al. (2010)",
+    "n": 5,
+    "id": 1,
+    "h": 1.0,
+    "Q": 32,
+    "ua": 0.5,
+    "la": 0.5,
+    "ub": 0.5,
+    "lb": 0.5,
+    "alpha": [
+      0,
+      15,
+      4,
+      3,
+      3,
+      7
+    ],
+    "beta": [
+      0,
+      3,
+      2,
+      3,
+      8,
+      0
+    ],
+    "c": [
+      [
+        0,
+        67,
+        35,
+        83,
+        31,
+        91
+      ],
+      [
+        67,
+        0,
+        33,
+        114,
+        81,
+        44
+      ],
+      [
+        35,
+        33,
+        0,
+        90,
+        50,
+        59
+      ],
+      [
+        83,
+        114,
+        90,
+        0,
+        52,
+        100
+      ],
+      [
+        31,
+        81,
+        50,
+        52,
+        0,
+        89
+      ],
+      [
+        91,
+        44,
+        59,
+        100,
+        89,
+        0
+      ]
+    ],
+    "coords": [
+      [
+        21.26,
+        35.48
+      ],
+      [
+        -44.77,
+        21.79
+      ],
+      [
+        -11.77,
+        23.62
+      ],
+      [
+        49.13,
+        -42.64
+      ],
+      [
+        35.3,
+        7.49
+      ],
+      [
+        -48.84,
+        -22.2
+      ]
+    ]
+  },
+  "solucion": {
+    "ruta": [
+      0,
+      2,
+      1,
+      5,
+      4,
+      3,
+      0
+    ],
+    "politica": {
+      "2": 1,
+      "1": 1,
+      "5": 1,
+      "4": 0,
+      "3": 1
+    },
+    "estado": "HEURISTICA",
+    "objetivo": 766.5,
+    "inicial": 864.0,
+    "segundos": 0.134448,
+    "segundos_inicial": 0.000241,
+    "segundos_total": 0.134448,
+    "segundos_busqueda": 0.134207,
+    "iteraciones": 1000,
+    "segundos_por_iteracion": 0.000134,
+    "iteracion_mejor": 3,
+    "segundos_mejor": 0.00119,
+    "tiempo_agotado": false,
+    "evaluaciones": {
+      "exactas": 9562,
+      "heuristicas": 0
+    },
+    "mejoras": [
+      [
+        3,
+        0.00119,
+        766.5
+      ]
+    ],
+    "operadores": {
+      "destruccion": {
+        "aleatoria": 160,
+        "peor": 179,
+        "peor_distancia": 162,
+        "peor_manipulacion": 169,
+        "relacionada": 151,
+        "menor_cantidad": 179
+      },
+      "reparacion": {
+        "aleatoria": 282,
+        "mejor_insercion": 440,
+        "mejor_insercion_perturbada": 278
+      }
+    }
+  }
+}

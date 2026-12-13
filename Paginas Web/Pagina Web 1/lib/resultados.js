@@ -1,5 +1,7 @@
-// Resultados por instancia leídos de Outputs/resumenes/gurobi_resultados.xlsx (el Excel que arma
-// notebooks/excel_resultados_trppdh3.py), hoja Resultados, más el estado de cada corrida de Gurobi
+// Resultados por instancia leídos del Excel de un conjunto de resultados (lib/conjuntos.js):
+// Outputs/resumenes/gurobi_resultados.xlsx (notebooks/excel_resultados_trppdh3.py) u otro con las
+// mismas hojas, como Outputs/metaheuristicas_600s_1000it/Resultados_G_MH.xlsx
+// (notebooks/excel_resultados_g_mh.py). Hoja Resultados, más el estado de cada corrida de Gurobi
 // (hoja Detalle).
 //
 // Si el libro trae guardados los valores de sus fórmulas (se abrió y se guardó en Excel), se usan
@@ -15,10 +17,10 @@
 // Las columnas se ubican por sus encabezados (filas 1 y 2), no por su letra.
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { CONJUNTOS } from './conjuntos.js';
 import { OUTPUTS, listarSalidas } from './salidas.js';
 import { leerLibro } from './xlsx.js';
 
-export const ARCHIVO_EXCEL = path.join('resumenes', 'gurobi_resultados.xlsx');
 export const ALGORITMOS = ['dos_fases', 'ils_exacto', 'ils_heuristico', 'its_exacto', 'its_heuristico', 'alns_exacto', 'alns_heuristico'];
 // Familias de algoritmos con réplicas (parametros.familia de sus JSON): Erdoğan et al. (2012) y
 // el ALNS de Hornstra et al. (2020)
@@ -63,13 +65,14 @@ function buscador(lista) {
     && (bloque === undefined || normal(x.bloque) === normal(bloque)))?.c ?? null;
 }
 
-let cache = null;
+// Un resumen por Excel (uno por conjunto de resultados)
+const cache = new Map();
 
 /** Lee y resume el Excel; se vuelve a leer solo si el archivo cambió. */
 async function leerExcel(ruta) {
   const info = await stat(ruta);
   const firma = `${info.mtimeMs}|${info.size}`;
-  if (cache?.ruta === ruta && cache.firma === firma) return cache.datos;
+  if (cache.get(ruta)?.firma === firma) return cache.get(ruta).datos;
   const buf = await readFile(ruta);
   const { Resultados: res, Detalle: det, Definiciones: defs } = leerLibro(buf, ['Resultados', 'Detalle', 'Definiciones']);
   if (!res) throw new Error(`${path.basename(ruta)} no tiene la hoja Resultados`);
@@ -157,7 +160,7 @@ async function leerExcel(ruta) {
     }
   }
   const datos = { modo: conValores ? 'valores' : 'formulas', replicasPrevistas: replicas, filas };
-  cache = { ruta, firma, datos };
+  cache.set(ruta, { firma, datos });
   return datos;
 }
 
@@ -208,21 +211,23 @@ async function recalcular(buf, filas) {
  *   gurobi[clave]       { archivo, estado, costo (= cota superior), cota (inferior), gap, gapEntera, segundos, nodos }
  *   heuristicas[clave]  { archivo (mejor réplica), replicas, promedio, mejor, gapPromedio, gapMejor,
  *                         segundos (promedio), segundosIteracion (promedio) }
- * salidas (opcional): el manifest, para enlazar cada fila con su solución en Outputs.
+ * salidas (opcional): el manifest del conjunto, para enlazar cada fila con su solución en Outputs.
+ * conjunto (lib/conjuntos.js): de qué Excel salen los resultados; por omisión, el primero.
  */
-export async function calcularResultados(salidas = null, dir = OUTPUTS) {
-  const ruta = path.join(dir, ARCHIVO_EXCEL);
+export async function calcularResultados(salidas = null, dir = OUTPUTS, conjunto = CONJUNTOS[0]) {
+  const ruta = path.join(dir, ...conjunto.excel.split('/'));
+  const nombre = `Outputs/${conjunto.excel}`;
   let datos;
   try {
     datos = await leerExcel(ruta);
   } catch (error) {
     throw new Error(error.code === 'ENOENT'
-      ? `No está ${path.join('Outputs', ARCHIVO_EXCEL)}: genéralo con python notebooks/excel_resultados_trppdh3.py`
+      ? `No está ${nombre}: genéralo con ${conjunto.generador}`
       : error.code === 'EBUSY' || error.code === 'EPERM'
-        ? `No se pudo abrir ${path.join('Outputs', ARCHIVO_EXCEL)} (${error.code}): ciérralo en Excel y recarga`
-        : `No se pudo leer ${path.join('Outputs', ARCHIVO_EXCEL)}: ${error.message}`);
+        ? `No se pudo abrir ${nombre} (${error.code}): ciérralo en Excel y recarga`
+        : `No se pudo leer ${nombre}: ${error.message}`);
   }
-  salidas ??= await listarSalidas(dir);
+  salidas ??= await listarSalidas(dir, conjunto);
   const archivos = new Map(salidas.map((s) => [
     FAMILIAS_HEURISTICAS.includes(s.algoritmo.familia) ? `${s.instancia.nombre}|${s.algoritmo.clave}` : `${s.instancia.nombre}|gurobi:${VARIANTES[s.archivo.split('/')[1]]}`,
     s.archivo,
@@ -234,7 +239,7 @@ export async function calcularResultados(salidas = null, dir = OUTPUTS) {
   })).sort((a, b) => a.n - b.n || a.banco.localeCompare(b.banco) || a.id - b.id || a.h - b.h);
   return {
     generado: new Date().toISOString(),
-    fuente: { excel: `Outputs/${ARCHIVO_EXCEL.split(path.sep).join('/')}`, modo: datos.modo },
+    fuente: { excel: nombre, modo: datos.modo, conjunto: conjunto.clave },
     replicasPrevistas: datos.replicasPrevistas,
     instancias,
   };
